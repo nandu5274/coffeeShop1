@@ -72,11 +72,19 @@
   <div class="drawer-menu">
     <div class="menu-label">NAVIGATION</div>
     
-    <button class="drawer-item" [class.active]="selectedDrawerTab === 'dashboard'" (click)="selectDrawerTab('dashboard')">
+    <button class="drawer-item" [class.active]="selectedDrawerTab === 'dashboard' && activeTab !== 'compare'" (click)="selectDrawerTab('dashboard'); setActiveTab('daily')">
       <i class="bi bi-speedometer2 item-icon"></i>
       <div class="item-text">
-        <span class="title">Dashboard</span>
-        <span class="sub">Sales & Revenue Analytics</span>
+        <span class="title">Sales Dashboard</span>
+        <span class="sub">Daily & Monthly Analytics</span>
+      </div>
+    </button>
+
+    <button class="drawer-item" [class.active]="selectedDrawerTab === 'dashboard' && activeTab === 'compare'" (click)="selectDrawerTab('compare')">
+      <i class="bi bi-diagram-3-fill item-icon text-gold"></i>
+      <div class="item-text">
+        <span class="title">Month Comparison</span>
+        <span class="sub">Compare Multi-Month Sales</span>
       </div>
     </button>
 
@@ -100,7 +108,7 @@
   <div class="container" data-aos="fade-up">
 
     <!-- Top Breadcrumb & Side Drawer Trigger Bar -->
-    <div class="dashboard-top-nav-bar glass-panel mb-4 p-2 px-3 d-flex align-items-center justify-content-between">
+    <div class="dashboard-top-nav-bar glass-panel mb-4 p-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
       <div class="d-flex align-items-center gap-3">
         <!-- Side Drawer Toggle Button (Hamburger / Breadcrumb Trigger) -->
         <button class="btn-drawer-toggle" (click)="toggleDrawer()" title="Toggle Side Menu">
@@ -117,7 +125,8 @@
               </a>
             </li>
             <li class="breadcrumb-item active" aria-current="page">
-              <span *ngIf="selectedDrawerTab === 'dashboard'"><i class="bi bi-speedometer2 me-1"></i> Sales Analytics</span>
+              <span *ngIf="selectedDrawerTab === 'dashboard' && activeTab !== 'compare'"><i class="bi bi-speedometer2 me-1"></i> Sales Analytics</span>
+              <span *ngIf="selectedDrawerTab === 'dashboard' && activeTab === 'compare'"><i class="bi bi-diagram-3 me-1"></i> Month Comparison</span>
               <span *ngIf="selectedDrawerTab === 'customers'"><i class="bi bi-people me-1"></i> Customers</span>
             </li>
           </ol>
@@ -143,17 +152,20 @@
           <p class="m-0">Sales Analytics Dashboard</p>
         </div>
 
-        <!-- Sleek Glassmorphic Tab Switcher (Daily Details vs Monthly Details) -->
+        <!-- Sleek Glassmorphic Tab Switcher (Daily vs Monthly vs Compare) -->
         <div class="dashboard-tabs-wrapper glass-panel p-1 d-flex align-items-center gap-1">
           <button class="dashboard-tab-btn" [class.active]="activeTab === 'daily'" (click)="setActiveTab('daily')">
-            <i class="bi bi-calendar-event me-2"></i> Daily Details
-            <span class="tab-badge ms-2" *ngIf="activeTab === 'daily'">{{ getFormattedDisplayDate(selectedDate) || 'Date View' }}</span>
+            <i class="bi bi-calendar-event me-1 me-sm-2"></i>
+            <span>Daily<span class="d-none d-sm-inline"> Details</span></span>
+            <span class="tab-badge ms-1 ms-sm-2 d-none d-md-inline" *ngIf="activeTab === 'daily'">{{ getFormattedDisplayDate(selectedDate) || 'Date View' }}</span>
           </button>
           <button class="dashboard-tab-btn" [class.active]="activeTab === 'monthly'" (click)="setActiveTab('monthly')">
-            <i class="bi bi-calendar-month me-2"></i> Monthly Details
-            <span class="tab-badge ms-2" *ngIf="activeTab === 'monthly'">{{ selectedMonth }} {{ selectedYear }}</span>
+            <i class="bi bi-calendar-month me-1 me-sm-2"></i>
+            <span>Monthly<span class="d-none d-sm-inline"> Details</span></span>
+            <span class="tab-badge ms-1 ms-sm-2" *ngIf="activeTab === 'monthly'">{{ getShortMonthName(selectedMonth) }} '{{ selectedYear.slice(-2) }}</span>
           </button>
         </div>
+
 
         <!-- Sync Button & Global Year Filter -->
         <div class="controls-panel glass-panel">
@@ -220,8 +232,8 @@
               <i class="bi bi-currency-rupee"></i>
             </div>
             <div class="kpi-content">
-              <span class="kpi-label">Selected Date Revenue</span>
-              <h3 class="kpi-value text-gold">{{ formatCurrency(kpis.totalRevenue) }}</h3>
+              <span class="kpi-label">Selected Date Grand Total</span>
+              <h3 class="kpi-value text-gold">{{ formatCurrency(kpis.grandTotal) }}</h3>
               <span class="kpi-desc">{{ getFormattedDisplayDate(selectedDate) }}</span>
             </div>
           </div>
@@ -259,12 +271,12 @@
         <div class="col-lg-3 col-md-6 mb-4">
           <div class="kpi-card glass-panel hover-grow">
             <div class="kpi-icon-box purple">
-              <i class="bi bi-wallet2"></i>
+              <i class="bi bi-cash-stack"></i>
             </div>
             <div class="kpi-content">
-              <span class="kpi-label">Main Payment Channel</span>
-              <h3 class="kpi-value text-green">{{ kpis.topPaymentMode }}</h3>
-              <span class="kpi-desc">Dominant payment mode today</span>
+              <span class="kpi-label">Current Month Grand Total</span>
+              <h3 class="kpi-value text-green">{{ formatCurrency(kpis.currentMonthGrandTotal) }}</h3>
+              <span class="kpi-desc">{{ dailySelectedMonth }} {{ dailySelectedYear }} Total</span>
             </div>
           </div>
         </div>
@@ -601,6 +613,41 @@
                   </div>
                 </div>
 
+                <!-- Filter Search & Cuisine Dropdown Bar -->
+                <div class="mb-2 d-flex align-items-center justify-content-between flex-wrap gap-2 px-1">
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="input-group input-group-sm search-input-group" style="max-width: 190px;">
+                      <span class="input-group-text bg-dark border-secondary border-opacity-25 text-gold">
+                        <i class="bi bi-search"></i>
+                      </span>
+                      <input type="text" 
+                             class="form-control bg-dark border-secondary border-opacity-25 text-light small" 
+                             placeholder="Search item..." 
+                             [(ngModel)]="dailyItemSearchQuery">
+                      <button *ngIf="dailyItemSearchQuery" 
+                              class="btn btn-outline-secondary border-opacity-25 text-muted px-2" 
+                              type="button" 
+                              (click)="dailyItemSearchQuery = ''">
+                        <i class="bi bi-x-lg"></i>
+                      </button>
+                    </div>
+                    <div class="filter-group-inline">
+                      <select class="form-control-inline text-capitalize small py-1" [(ngModel)]="dailySelectedCuisineFilter">
+                        <option value="ALL">All Cuisines</option>
+                        <option *ngFor="let c of availableCuisines" [value]="c">{{ c }}</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    <span *ngIf="dailyItemSearchQuery || dailySelectedCuisineFilter !== 'ALL'" class="badge bg-gold text-dark small">
+                      {{ filteredDailyItemSegments.length }} found
+                    </span>
+                    <span class="badge bg-dark border border-secondary text-gold small">
+                      Sum: {{ getItemsSumQty(filteredDailyItemSegments) }} units • {{ formatCurrency(getItemsSumRevenue(filteredDailyItemSegments)) }}
+                    </span>
+                  </div>
+                </div>
+
                 <!-- Table View Below Circular Graph -->
                 <div class="table-responsive item-sales-table-wrapper">
                   <table class="table table-dark table-hover align-middle item-sales-table">
@@ -614,15 +661,18 @@
                       </tr>
                     </thead>
                     <tbody>
-                      <tr *ngFor="let item of dailyItemSegments; let idx = index"
+                      <tr *ngFor="let item of filteredDailyItemSegments; let idx = index"
                           [class.table-active]="dailyHoveredSegment === item"
                           (mouseenter)="dailyHoveredSegment = item"
                           (mouseleave)="dailyHoveredSegment = null">
                         <td class="text-muted font-weight-bold">{{ idx + 1 }}</td>
                         <td>
-                          <div class="d-flex align-items-center gap-2">
+                          <div class="d-flex align-items-center gap-2 flex-wrap">
                             <span class="item-color-dot" [style.background-color]="item.color"></span>
                             <span class="item-name-text">{{ item.name }}</span>
+                            <span class="badge bg-dark border border-secondary text-gold opacity-85 ms-1" style="font-size: 0.7rem; font-weight: 500;">
+                              {{ item.cuisine || getItemCuisine(item.name) }}
+                            </span>
                           </div>
                         </td>
                         <td class="text-center">
@@ -637,7 +687,27 @@
                           {{ formatCurrency(item.revenue) }}
                         </td>
                       </tr>
+                      <tr *ngIf="filteredDailyItemSegments.length === 0 && dailyItemSearchQuery">
+                        <td colspan="5" class="text-center text-muted py-3">
+                          <i class="bi bi-search me-1"></i> No items matching "{{ dailyItemSearchQuery }}"
+                        </td>
+                      </tr>
                     </tbody>
+                    <tfoot *ngIf="filteredDailyItemSegments.length > 0">
+                      <tr class="fw-bold text-gold" style="border-top: 2px solid rgba(205, 164, 94, 0.3); background: rgba(205, 164, 94, 0.08);">
+                        <td></td>
+                        <td>Total {{ dailyItemSearchQuery ? '(' + filteredDailyItemSegments.length + ' Filtered)' : '' }}</td>
+                        <td class="text-center">
+                          <span class="badge bg-gold text-dark font-weight-bold px-2 py-1">
+                            {{ getItemsSumQty(filteredDailyItemSegments) }} units
+                          </span>
+                        </td>
+                        <td class="text-end text-light">--</td>
+                        <td class="text-end text-gold font-weight-bold fs-6">
+                          {{ formatCurrency(getItemsSumRevenue(filteredDailyItemSegments)) }}
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               </div>
@@ -699,6 +769,33 @@
                   </div>
                 </div>
 
+                <!-- Filter Search Bar -->
+                <div class="mb-2 d-flex align-items-center justify-content-between flex-wrap gap-2 px-1">
+                  <div class="input-group input-group-sm search-input-group" style="max-width: 220px;">
+                    <span class="input-group-text bg-dark border-secondary border-opacity-25 text-gold">
+                      <i class="bi bi-search"></i>
+                    </span>
+                    <input type="text" 
+                           class="form-control bg-dark border-secondary border-opacity-25 text-light small" 
+                           placeholder="Search cuisine..." 
+                           [(ngModel)]="dailyCuisineSearchQuery">
+                    <button *ngIf="dailyCuisineSearchQuery" 
+                            class="btn btn-outline-secondary border-opacity-25 text-muted px-2" 
+                            type="button" 
+                            (click)="dailyCuisineSearchQuery = ''">
+                      <i class="bi bi-x-lg"></i>
+                    </button>
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    <span *ngIf="dailyCuisineSearchQuery" class="badge bg-gold text-dark small">
+                      {{ filteredCuisineSalesData.length }} found
+                    </span>
+                    <span class="badge bg-dark border border-secondary text-gold small">
+                      Sum: {{ getItemsSumQty(filteredCuisineSalesData) }} units • {{ formatCurrency(getItemsSumRevenue(filteredCuisineSalesData)) }}
+                    </span>
+                  </div>
+                </div>
+
                 <!-- Table Breakdown -->
                 <div class="table-responsive item-sales-table-wrapper" style="max-height: 290px;">
                   <table class="table table-dark table-hover align-middle item-sales-table">
@@ -712,7 +809,7 @@
                       </tr>
                     </thead>
                     <tbody>
-                      <tr *ngFor="let item of cuisineSalesData; let idx = index"
+                      <tr *ngFor="let item of filteredCuisineSalesData; let idx = index"
                           [class.table-active]="cuisineHoveredSegment === item"
                           (mouseenter)="cuisineHoveredSegment = item"
                           (mouseleave)="cuisineHoveredSegment = null">
@@ -738,7 +835,27 @@
                           {{ formatCurrency(item.revenue) }}
                         </td>
                       </tr>
+                      <tr *ngIf="filteredCuisineSalesData.length === 0 && dailyCuisineSearchQuery">
+                        <td colspan="5" class="text-center text-muted py-3">
+                          <i class="bi bi-search me-1"></i> No cuisines matching "{{ dailyCuisineSearchQuery }}"
+                        </td>
+                      </tr>
                     </tbody>
+                    <tfoot *ngIf="filteredCuisineSalesData.length > 0">
+                      <tr class="fw-bold text-gold" style="border-top: 2px solid rgba(205, 164, 94, 0.3); background: rgba(205, 164, 94, 0.08);">
+                        <td></td>
+                        <td>Total {{ dailyCuisineSearchQuery ? '(' + filteredCuisineSalesData.length + ' Filtered)' : '' }}</td>
+                        <td class="text-center">
+                          <span class="badge bg-gold text-dark font-weight-bold px-2 py-1">
+                            {{ getItemsSumQty(filteredCuisineSalesData) }} units
+                          </span>
+                        </td>
+                        <td class="text-end text-light">--</td>
+                        <td class="text-end text-gold font-weight-bold fs-6">
+                          {{ formatCurrency(getItemsSumRevenue(filteredCuisineSalesData)) }}
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               </div>
@@ -927,6 +1044,8 @@
           </div>
         </div>
       </div>
+
+
 
     </div>
 
@@ -1216,6 +1335,41 @@
                   </div>
                 </div>
 
+                <!-- Filter Search Bar -->
+                <div class="mb-2 d-flex align-items-center justify-content-between flex-wrap gap-2 px-1">
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="input-group input-group-sm search-input-group" style="max-width: 220px;">
+                      <span class="input-group-text bg-dark border-secondary border-opacity-25 text-gold">
+                        <i class="bi bi-search"></i>
+                      </span>
+                      <input type="text" 
+                             class="form-control bg-dark border-secondary border-opacity-25 text-light small" 
+                             placeholder="Search item..." 
+                             [(ngModel)]="monthlyItemSearchQuery">
+                      <button *ngIf="monthlyItemSearchQuery" 
+                              class="btn btn-outline-secondary border-opacity-25 text-muted px-2" 
+                              type="button" 
+                              (click)="monthlyItemSearchQuery = ''">
+                        <i class="bi bi-x-lg"></i>
+                      </button>
+                    </div>
+                    <div class="filter-group-inline">
+                      <select class="form-control-inline text-capitalize small py-1" [(ngModel)]="monthlySelectedCuisineFilter">
+                        <option value="ALL">All Cuisines</option>
+                        <option *ngFor="let c of availableCuisines" [value]="c">{{ c }}</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    <span *ngIf="monthlyItemSearchQuery || monthlySelectedCuisineFilter !== 'ALL'" class="badge bg-gold text-dark small">
+                      {{ filteredMonthlyItemSegments.length }} found
+                    </span>
+                    <span class="badge bg-dark border border-secondary text-gold small">
+                      Sum: {{ getItemsSumQty(filteredMonthlyItemSegments) }} units • {{ formatCurrency(getItemsSumRevenue(filteredMonthlyItemSegments)) }}
+                    </span>
+                  </div>
+                </div>
+
                 <!-- Table View Below Circular Graph -->
                 <div class="table-responsive item-sales-table-wrapper">
                   <table class="table table-dark table-hover align-middle item-sales-table">
@@ -1229,15 +1383,18 @@
                       </tr>
                     </thead>
                     <tbody>
-                      <tr *ngFor="let item of monthlyItemSegments; let idx = index"
+                      <tr *ngFor="let item of filteredMonthlyItemSegments; let idx = index"
                           [class.table-active]="monthlyHoveredSegment === item"
                           (mouseenter)="monthlyHoveredSegment = item"
                           (mouseleave)="monthlyHoveredSegment = null">
                         <td class="text-muted font-weight-bold">{{ idx + 1 }}</td>
                         <td>
-                          <div class="d-flex align-items-center gap-2">
+                          <div class="d-flex align-items-center gap-2 flex-wrap">
                             <span class="item-color-dot" [style.background-color]="item.color"></span>
                             <span class="item-name-text">{{ item.name }}</span>
+                            <span class="badge bg-dark border border-secondary text-gold opacity-85 ms-1" style="font-size: 0.7rem; font-weight: 500;">
+                              {{ item.cuisine || getItemCuisine(item.name) }}
+                            </span>
                           </div>
                         </td>
                         <td class="text-center">
@@ -1252,7 +1409,27 @@
                           {{ formatCurrency(item.revenue) }}
                         </td>
                       </tr>
+                      <tr *ngIf="filteredMonthlyItemSegments.length === 0 && (monthlyItemSearchQuery || monthlySelectedCuisineFilter !== 'ALL')">
+                        <td colspan="5" class="text-center text-muted py-3">
+                          <i class="bi bi-search me-1"></i> No items matching criteria
+                        </td>
+                      </tr>
                     </tbody>
+                    <tfoot *ngIf="filteredMonthlyItemSegments.length > 0">
+                      <tr class="fw-bold text-gold" style="border-top: 2px solid rgba(205, 164, 94, 0.3); background: rgba(205, 164, 94, 0.08);">
+                        <td></td>
+                        <td>Total {{ (monthlyItemSearchQuery || monthlySelectedCuisineFilter !== 'ALL') ? '(' + filteredMonthlyItemSegments.length + ' Filtered)' : '' }}</td>
+                        <td class="text-center">
+                          <span class="badge bg-gold text-dark font-weight-bold px-2 py-1">
+                            {{ getItemsSumQty(filteredMonthlyItemSegments) }} units
+                          </span>
+                        </td>
+                        <td class="text-end text-light">--</td>
+                        <td class="text-end text-gold font-weight-bold fs-6">
+                          {{ formatCurrency(getItemsSumRevenue(filteredMonthlyItemSegments)) }}
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               </div>
@@ -1314,6 +1491,33 @@
                   </div>
                 </div>
 
+                <!-- Filter Search Bar -->
+                <div class="mb-2 d-flex align-items-center justify-content-between flex-wrap gap-2 px-1">
+                  <div class="input-group input-group-sm search-input-group" style="max-width: 220px;">
+                    <span class="input-group-text bg-dark border-secondary border-opacity-25 text-gold">
+                      <i class="bi bi-search"></i>
+                    </span>
+                    <input type="text" 
+                           class="form-control bg-dark border-secondary border-opacity-25 text-light small" 
+                           placeholder="Search cuisine..." 
+                           [(ngModel)]="monthlyCuisineSearchQuery">
+                    <button *ngIf="monthlyCuisineSearchQuery" 
+                            class="btn btn-outline-secondary border-opacity-25 text-muted px-2" 
+                            type="button" 
+                            (click)="monthlyCuisineSearchQuery = ''">
+                      <i class="bi bi-x-lg"></i>
+                    </button>
+                  </div>
+                  <div class="d-flex align-items-center gap-2">
+                    <span *ngIf="monthlyCuisineSearchQuery" class="badge bg-gold text-dark small">
+                      {{ filteredCuisineSalesData.length }} found
+                    </span>
+                    <span class="badge bg-dark border border-secondary text-gold small">
+                      Sum: {{ getItemsSumQty(filteredCuisineSalesData) }} units • {{ formatCurrency(getItemsSumRevenue(filteredCuisineSalesData)) }}
+                    </span>
+                  </div>
+                </div>
+
                 <!-- Table Breakdown -->
                 <div class="table-responsive item-sales-table-wrapper" style="max-height: 290px;">
                   <table class="table table-dark table-hover align-middle item-sales-table">
@@ -1327,7 +1531,7 @@
                       </tr>
                     </thead>
                     <tbody>
-                      <tr *ngFor="let item of cuisineSalesData; let idx = index"
+                      <tr *ngFor="let item of filteredCuisineSalesData; let idx = index"
                           [class.table-active]="cuisineHoveredSegment === item"
                           (mouseenter)="cuisineHoveredSegment = item"
                           (mouseleave)="cuisineHoveredSegment = null">
@@ -1353,7 +1557,27 @@
                           {{ formatCurrency(item.revenue) }}
                         </td>
                       </tr>
+                      <tr *ngIf="filteredCuisineSalesData.length === 0 && monthlyCuisineSearchQuery">
+                        <td colspan="5" class="text-center text-muted py-3">
+                          <i class="bi bi-search me-1"></i> No cuisines matching "{{ monthlyCuisineSearchQuery }}"
+                        </td>
+                      </tr>
                     </tbody>
+                    <tfoot *ngIf="filteredCuisineSalesData.length > 0">
+                      <tr class="fw-bold text-gold" style="border-top: 2px solid rgba(205, 164, 94, 0.3); background: rgba(205, 164, 94, 0.08);">
+                        <td></td>
+                        <td>Total {{ monthlyCuisineSearchQuery ? '(' + filteredCuisineSalesData.length + ' Filtered)' : '' }}</td>
+                        <td class="text-center">
+                          <span class="badge bg-gold text-dark font-weight-bold px-2 py-1">
+                            {{ getItemsSumQty(filteredCuisineSalesData) }} units
+                          </span>
+                        </td>
+                        <td class="text-end text-light">--</td>
+                        <td class="text-end text-gold font-weight-bold fs-6">
+                          {{ formatCurrency(getItemsSumRevenue(filteredCuisineSalesData)) }}
+                        </td>
+                      </tr>
+                    </tfoot>
                   </table>
                 </div>
               </div>
@@ -1542,8 +1766,550 @@
         </div>
       </div>
 
+      <!-- ========================================================================= -->
+      <!-- ========================================================================= -->
+      <!-- MONTH-VS-MONTH DAY SALES COMPARISON GRAPH CARD (MONTHLY TAB)              -->
+      <!-- ========================================================================= -->
+      <div class="chart-card glass-panel p-4 mb-4 mt-4">
+        <!-- Chart Header & Scope Controls -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+          <div>
+            <h4 class="m-0 text-light font-weight-bold d-flex align-items-center gap-2">
+              <i class="bi bi-graph-up-arrow text-gold"></i>
+              Day Sales Comparison
+              <span class="badge bg-gold text-dark fs-6 ms-2">{{ compareMonths.length }} Months</span>
+            </h4>
+            <p class="text-muted small mb-0 mt-1">Compare day-by-day sales curves, order volume, and revenue performance across selected months.</p>
+          </div>
+
+          <!-- Quick Controls & Toggles -->
+          <div class="d-flex align-items-center flex-wrap gap-2">
+            <!-- Add Month Button -->
+            <button type="button" class="btn btn-xs btn-gold font-weight-bold me-1" (click)="addCompareMonth()">
+              <i class="bi bi-plus-lg me-1"></i> Add Month
+            </button>
+
+            <!-- Metric Selector -->
+            <div class="filter-group-inline me-2">
+              <label class="me-1 text-gold small font-weight-bold">Metric:</label>
+              <select class="form-control-inline text-capitalize" [(ngModel)]="compareMetric" (change)="processComparisonData()">
+                <option value="revenue">Revenue (₹)</option>
+                <option value="orders">Orders Count</option>
+                <option value="grandTotal">Grand Total (₹)</option>
+              </select>
+            </div>
+
+            <!-- Quick Presets -->
+            <div class="btn-group me-2" role="group">
+              <button type="button" class="btn btn-xs btn-outline-gold" (click)="setComparePreset('prev_vs_current')">
+                2 Months
+              </button>
+              <button type="button" class="btn btn-xs btn-outline-gold" (click)="setComparePreset('last_3_months')">
+                3 Months
+              </button>
+              <button type="button" class="btn btn-xs btn-outline-gold" (click)="setComparePreset('same_month_prev_year')">
+                YoY
+              </button>
+            </div>
+
+            <!-- Line vs Bar Toggle -->
+            <div class="toggle-buttons">
+              <button [class.active]="compareChartType === 'line'" (click)="compareChartType = 'line'">Line</button>
+              <button [class.active]="compareChartType === 'bar'" (click)="compareChartType = 'bar'">Bar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Selection Controls Scope Bar (Dynamic Month Selectors) -->
+        <div class="p-3 glass-panel rounded mb-4 d-flex align-items-center flex-wrap gap-3 background-glass-subtle">
+          <div *ngFor="let item of compareMonths; let idx = index" class="d-flex align-items-center gap-2 p-2 rounded glass-panel position-relative border border-secondary border-opacity-25">
+            <span class="badge font-weight-bold px-2 py-1 text-dark" [style.background-color]="item.color">
+              Month {{ idx + 1 }}
+            </span>
+            <select class="form-control-inline" [(ngModel)]="item.month" (change)="onCompareFilterChange()">
+              <option *ngFor="let m of monthsList" [value]="m">{{ m }}</option>
+            </select>
+            <select class="form-control-inline" [(ngModel)]="item.year" (change)="onCompareFilterChange()">
+              <option value="2025">2025</option>
+              <option value="2026">2026</option>
+              <option value="2027">2027</option>
+            </select>
+            <button *ngIf="compareMonths.length > 2" type="button" class="btn btn-xs btn-outline-danger p-0 px-1 border-0" (click)="removeCompareMonth(idx)" title="Remove month">
+              <i class="bi bi-x-circle-fill"></i>
+            </button>
+          </div>
+          <button type="button" class="btn btn-xs btn-outline-gold font-weight-bold py-2 px-3" (click)="addCompareMonth()">
+            <i class="bi bi-plus-circle me-1"></i> Add Month
+          </button>
+        </div>
+
+        <!-- Summary KPI Row -->
+        <div class="row kpi-row mb-4">
+          <div *ngFor="let item of compareMonths; let idx = index" class="col-lg-3 col-md-6 mb-3">
+            <div class="kpi-card glass-panel hover-grow p-3 position-relative" [style.border-top]="'3px solid ' + item.color">
+              <div class="d-flex justify-content-between align-items-center">
+                <span class="kpi-label font-weight-bold text-light">{{ item.month }} '{{ item.year.slice(-2) }}</span>
+                <span class="badge px-2 py-1 text-dark font-weight-bold" [style.background-color]="item.color">M{{ idx + 1 }}</span>
+              </div>
+              <h3 class="kpi-value my-1" [style.color]="item.color" *ngIf="compareMetric !== 'orders'">
+                {{ formatCurrency(getCompareMonthTotal(item.id)) }}
+              </h3>
+              <h3 class="kpi-value my-1" [style.color]="item.color" *ngIf="compareMetric === 'orders'">
+                {{ getCompareMonthTotal(item.id) }} Orders
+              </h3>
+              <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top border-secondary border-opacity-25 small text-muted">
+                <span>Avg: {{ formatCurrency(getCompareMonthAvg(item.id)) }}/day</span>
+                <span>Peak: Day {{ getCompareMonthBestDay(item.id).day }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SVG Dual Line / Bar Graph Body -->
+        <div class="chart-body" style="position: relative;">
+          <div class="svg-container">
+            <svg [attr.viewBox]="'0 0 ' + svgWidth + ' ' + svgHeight" width="100%" height="100%">
+              <defs>
+                <linearGradient *ngFor="let item of compareMonths" [attr.id]="'compareGrad_m_' + item.id" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" [attr.stop-color]="item.color" stop-opacity="0.35" />
+                  <stop offset="100%" [attr.stop-color]="item.color" stop-opacity="0.0" />
+                </linearGradient>
+                <linearGradient *ngFor="let item of compareMonths" [attr.id]="'compareBarGrad_m_' + item.id" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" [attr.stop-color]="item.color" stop-opacity="0.9" />
+                  <stop offset="100%" [attr.stop-color]="item.color" stop-opacity="0.3" />
+                </linearGradient>
+              </defs>
+
+              <!-- Grid lines -->
+              <g class="grid-lines">
+                <line *ngFor="let yVal of compareGridYValues" 
+                      [attr.x1]="svgPadding" 
+                      [attr.y1]="getCompareYCoordinate(yVal)" 
+                      [attr.x2]="svgWidth - svgPadding" 
+                      [attr.y2]="getCompareYCoordinate(yVal)"
+                      stroke="rgba(255, 255, 255, 0.08)" 
+                      stroke-dasharray="4,4" />
+              </g>
+
+              <!-- Y Axis Labels -->
+              <g class="y-axis-labels">
+                <text *ngFor="let yVal of compareGridYValues" 
+                      [attr.x]="svgPadding - 10" 
+                      [attr.y]="getCompareYCoordinate(yVal) + 4" 
+                      fill="rgba(255, 255, 255, 0.6)" 
+                      font-size="11" 
+                      text-anchor="end">
+                  <ng-container *ngIf="compareMetric === 'orders'">{{ yVal }}</ng-container>
+                  <ng-container *ngIf="compareMetric !== 'orders'">{{ yVal >= 1000 ? (yVal/1000) + 'k' : yVal }}</ng-container>
+                </text>
+              </g>
+
+              <!-- X Axis Labels (Day 1 to 31) -->
+              <g class="x-axis-labels">
+                <ng-container *ngFor="let dayNum of compareDaysArray; let i = index">
+                  <text [attr.x]="getCompareXCoordinate(i)" 
+                        [attr.y]="svgHeight - svgPadding + 18" 
+                        fill="rgba(255, 255, 255, 0.65)" 
+                        font-size="9" 
+                        text-anchor="middle">
+                    Day {{ dayNum }}
+                  </text>
+                </ng-container>
+              </g>
+
+              <!-- LINE CHART DRAWING -->
+              <ng-container *ngIf="compareChartType === 'line'">
+                <!-- Area Fill Paths -->
+                <path *ngFor="let item of compareMonths" 
+                      [attr.d]="getCompareLineAreaPath(item.id)" 
+                      [attr.fill]="'url(#compareGrad_m_' + item.id + ')'" />
+
+                <!-- Line Paths -->
+                <path *ngFor="let item of compareMonths" 
+                      [attr.d]="getCompareLinePath(item.id)" 
+                      fill="transparent" 
+                      [attr.stroke]="item.color" 
+                      stroke-width="3" 
+                      stroke-linecap="round" />
+
+                <!-- Interactive Dots for Hover Tooltip -->
+                <g>
+                  <ng-container *ngFor="let dayNum of compareDaysArray; let i = index">
+                    <ng-container *ngFor="let item of compareMonths">
+                      <circle *ngIf="compareProcessedData[item.id] && compareProcessedData[item.id][i]"
+                              [attr.cx]="getCompareXCoordinate(i)" 
+                              [attr.cy]="getCompareYCoordinate(getCompareMetricValue(compareProcessedData[item.id][i]))" 
+                              r="4" 
+                              fill="#1a1814" 
+                              [attr.stroke]="item.color" 
+                              stroke-width="2"
+                              class="interactive-dot"
+                              (mouseenter)="showCompareTooltip($event, i)"
+                              (mouseleave)="hideCompareTooltip()" />
+                    </ng-container>
+                  </ng-container>
+                </g>
+              </ng-container>
+
+              <!-- BAR CHART DRAWING (Side by side bars) -->
+              <ng-container *ngIf="compareChartType === 'bar'">
+                <g *ngFor="let dayNum of compareDaysArray; let i = index">
+                  <ng-container *ngFor="let item of compareMonths; let mIdx = index">
+                    <rect *ngIf="compareProcessedData[item.id] && compareProcessedData[item.id][i]"
+                          [attr.x]="getCompareBarX(i, mIdx)" 
+                          [attr.y]="getCompareYCoordinate(getCompareMetricValue(compareProcessedData[item.id][i]))" 
+                          [attr.width]="getCompareBarWidth()" 
+                          [attr.height]="svgHeight - svgPadding - getCompareYCoordinate(getCompareMetricValue(compareProcessedData[item.id][i]))"
+                          [attr.fill]="'url(#compareBarGrad_m_' + item.id + ')'" 
+                          rx="1"
+                          class="interactive-bar"
+                          (mouseenter)="showCompareTooltip($event, i)"
+                          (mouseleave)="hideCompareTooltip()" />
+                  </ng-container>
+                </g>
+              </ng-container>
+            </svg>
+
+            <!-- Dynamic Comparison Tooltip -->
+            <div *ngIf="compareHoveredPoint" class="chart-tooltip" [style.left.px]="compareTooltipX" [style.top.px]="compareTooltipY">
+              <div class="tooltip-title text-gold border-bottom border-secondary border-opacity-25 pb-1 mb-2">
+                <i class="bi bi-calendar-event me-1"></i> Day {{ compareHoveredPoint.dayNum }} Comparison
+              </div>
+              <div *ngFor="let p of compareHoveredPoint.points" class="tooltip-row d-flex justify-content-between gap-3 align-items-center my-1">
+                <div class="d-flex align-items-center gap-2">
+                  <span class="legend-dot" [style.background-color]="p.item.color"></span>
+                  <span class="label text-light small">{{ p.item.month }} '{{ p.item.year.slice(-2) }}:</span>
+                </div>
+                <span class="value font-weight-bold" [style.color]="p.item.color">
+                  {{ compareMetric === 'orders' ? p.val + ' orders' : formatCurrency(p.val) }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Day-by-Day Comparison Detailed Table -->
+        <div class="mt-4">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="text-gold font-weight-bold m-0 d-flex align-items-center gap-2">
+              <i class="bi bi-table"></i> Day-by-Day Sales Breakdown Comparison
+            </h6>
+            <button class="btn btn-xs btn-outline-secondary text-light" (click)="showCompareTable = !showCompareTable">
+              {{ showCompareTable ? 'Hide Table' : 'Show Table' }}
+            </button>
+          </div>
+
+          <div *ngIf="showCompareTable" class="table-responsive rounded glass-panel p-2">
+            <table class="table table-dark table-hover table-sm text-center mb-0 align-middle" style="font-size: 0.82rem;">
+              <thead>
+                <tr class="text-gold" style="border-bottom: 2px solid rgba(205, 164, 94, 0.3);">
+                  <th>Day #</th>
+                  <th *ngFor="let item of compareMonths" [style.color]="item.color">
+                    {{ item.month }} {{ item.year }}
+                  </th>
+                  <th>Leader</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let dayNum of compareDaysArray; let i = index" [class.table-active]="compareHoveredPoint?.dayNum === dayNum">
+                  <td class="font-weight-bold text-light">Day {{ dayNum }}</td>
+                  <td *ngFor="let item of compareMonths" [style.color]="item.color">
+                    {{ compareMetric === 'orders' ? getCompareMetricValue(compareProcessedData[item.id] ? compareProcessedData[item.id][i] : undefined) + ' orders' : formatCurrency(getCompareMetricValue(compareProcessedData[item.id] ? compareProcessedData[item.id][i] : undefined)) }}
+                  </td>
+                  <td>
+                    <span class="badge text-dark font-weight-bold" [style.background-color]="getCompareHoveredTopItem(i).color">
+                      {{ getCompareHoveredTopItem(i).month }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB 3: MONTH COMPARISON                                                   -->
+    <!-- ========================================================================= -->
+    <div *ngIf="activeTab === 'compare'" class="tab-content-fade">
+      
+      <!-- Scope Bar Header for Compare Tab -->
+      <div class="d-flex justify-content-between align-items-center mb-4 p-3 glass-panel flex-wrap gap-3">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-diagram-3 text-gold fs-5"></i>
+          <h5 class="m-0 text-light font-weight-bold">Month-vs-Month Daily Sales Analytics</h5>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <span *ngFor="let item of compareMonths" class="badge text-dark font-weight-bold" [style.background-color]="item.color">
+            {{ item.month }} {{ item.year }}
+          </span>
+        </div>
+      </div>
+
+      <!-- Month-vs-Month Comparison Graph Card -->
+      <div class="chart-card glass-panel p-4 mb-4">
+        <!-- Chart Header & Scope Controls -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
+          <div>
+            <h4 class="m-0 text-light font-weight-bold d-flex align-items-center gap-2">
+              <i class="bi bi-graph-up-arrow text-gold"></i>
+              Day Sales Curve Comparison
+              <span class="badge bg-gold text-dark fs-6 ms-2">{{ compareMonths.length }} Months</span>
+            </h4>
+            <p class="text-muted small mb-0 mt-1">Comparing Day 1 through Day 31 revenue and daily order volume</p>
+          </div>
+
+          <!-- Quick Controls & Toggles -->
+          <div class="d-flex align-items-center flex-wrap gap-2">
+            <!-- Add Month Button -->
+            <button type="button" class="btn btn-xs btn-gold font-weight-bold me-1" (click)="addCompareMonth()">
+              <i class="bi bi-plus-lg me-1"></i> Add Month
+            </button>
+
+            <!-- Metric Selector -->
+            <div class="filter-group-inline me-2">
+              <label class="me-1 text-gold small font-weight-bold">Metric:</label>
+              <select class="form-control-inline text-capitalize" [(ngModel)]="compareMetric" (change)="processComparisonData()">
+                <option value="revenue">Revenue (₹)</option>
+                <option value="orders">Orders Count</option>
+                <option value="grandTotal">Grand Total (₹)</option>
+              </select>
+            </div>
+
+            <!-- Quick Presets -->
+            <div class="btn-group me-2" role="group">
+              <button type="button" class="btn btn-xs btn-outline-gold" (click)="setComparePreset('prev_vs_current')">
+                2 Months
+              </button>
+              <button type="button" class="btn btn-xs btn-outline-gold" (click)="setComparePreset('last_3_months')">
+                3 Months
+              </button>
+              <button type="button" class="btn btn-xs btn-outline-gold" (click)="setComparePreset('same_month_prev_year')">
+                YoY
+              </button>
+            </div>
+
+            <!-- Line vs Bar Toggle -->
+            <div class="toggle-buttons">
+              <button [class.active]="compareChartType === 'line'" (click)="compareChartType = 'line'">Line</button>
+              <button [class.active]="compareChartType === 'bar'" (click)="compareChartType = 'bar'">Bar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Selection Controls Scope Bar -->
+        <div class="p-3 glass-panel rounded mb-4 d-flex align-items-center flex-wrap gap-3 background-glass-subtle">
+          <div *ngFor="let item of compareMonths; let idx = index" class="d-flex align-items-center gap-2 p-2 rounded glass-panel position-relative border border-secondary border-opacity-25">
+            <span class="badge font-weight-bold px-2 py-1 text-dark" [style.background-color]="item.color">
+              Month {{ idx + 1 }}
+            </span>
+            <select class="form-control-inline" [(ngModel)]="item.month" (change)="onCompareFilterChange()">
+              <option *ngFor="let m of monthsList" [value]="m">{{ m }}</option>
+            </select>
+            <select class="form-control-inline" [(ngModel)]="item.year" (change)="onCompareFilterChange()">
+              <option value="2025">2025</option>
+              <option value="2026">2026</option>
+              <option value="2027">2027</option>
+            </select>
+            <button *ngIf="compareMonths.length > 2" type="button" class="btn btn-xs btn-outline-danger p-0 px-1 border-0" (click)="removeCompareMonth(idx)" title="Remove month">
+              <i class="bi bi-x-circle-fill"></i>
+            </button>
+          </div>
+          <button type="button" class="btn btn-xs btn-outline-gold font-weight-bold py-2 px-3" (click)="addCompareMonth()">
+            <i class="bi bi-plus-circle me-1"></i> Add Month
+          </button>
+        </div>
+
+        <!-- Summary KPI Row -->
+        <div class="row kpi-row mb-4">
+          <div *ngFor="let item of compareMonths; let idx = index" class="col-lg-3 col-md-6 mb-3">
+            <div class="kpi-card glass-panel hover-grow p-3 position-relative" [style.border-top]="'3px solid ' + item.color">
+              <div class="d-flex justify-content-between align-items-center">
+                <span class="kpi-label font-weight-bold text-light">{{ item.month }} '{{ item.year.slice(-2) }}</span>
+                <span class="badge px-2 py-1 text-dark font-weight-bold" [style.background-color]="item.color">M{{ idx + 1 }}</span>
+              </div>
+              <h3 class="kpi-value my-1" [style.color]="item.color" *ngIf="compareMetric !== 'orders'">
+                {{ formatCurrency(getCompareMonthTotal(item.id)) }}
+              </h3>
+              <h3 class="kpi-value my-1" [style.color]="item.color" *ngIf="compareMetric === 'orders'">
+                {{ getCompareMonthTotal(item.id) }} Orders
+              </h3>
+              <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top border-secondary border-opacity-25 small text-muted">
+                <span>Avg: {{ formatCurrency(getCompareMonthAvg(item.id)) }}/day</span>
+                <span>Peak: Day {{ getCompareMonthBestDay(item.id).day }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SVG Dual Line / Bar Graph Body -->
+        <div class="chart-body" style="position: relative;">
+          <div class="svg-container">
+            <svg [attr.viewBox]="'0 0 ' + svgWidth + ' ' + svgHeight" width="100%" height="100%">
+              <defs>
+                <linearGradient *ngFor="let item of compareMonths" [attr.id]="'compareGrad_c_' + item.id" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" [attr.stop-color]="item.color" stop-opacity="0.35" />
+                  <stop offset="100%" [attr.stop-color]="item.color" stop-opacity="0.0" />
+                </linearGradient>
+                <linearGradient *ngFor="let item of compareMonths" [attr.id]="'compareBarGrad_c_' + item.id" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" [attr.stop-color]="item.color" stop-opacity="0.9" />
+                  <stop offset="100%" [attr.stop-color]="item.color" stop-opacity="0.3" />
+                </linearGradient>
+              </defs>
+
+              <!-- Grid lines -->
+              <g class="grid-lines">
+                <line *ngFor="let yVal of compareGridYValues" 
+                      [attr.x1]="svgPadding" 
+                      [attr.y1]="getCompareYCoordinate(yVal)" 
+                      [attr.x2]="svgWidth - svgPadding" 
+                      [attr.y2]="getCompareYCoordinate(yVal)"
+                      stroke="rgba(255, 255, 255, 0.08)" 
+                      stroke-dasharray="4,4" />
+              </g>
+
+              <!-- Y Axis Labels -->
+              <g class="y-axis-labels">
+                <text *ngFor="let yVal of compareGridYValues" 
+                      [attr.x]="svgPadding - 10" 
+                      [attr.y]="getCompareYCoordinate(yVal) + 4" 
+                      fill="rgba(255, 255, 255, 0.6)" 
+                      font-size="11" 
+                      text-anchor="end">
+                  <ng-container *ngIf="compareMetric === 'orders'">{{ yVal }}</ng-container>
+                  <ng-container *ngIf="compareMetric !== 'orders'">{{ yVal >= 1000 ? (yVal/1000) + 'k' : yVal }}</ng-container>
+                </text>
+              </g>
+
+              <!-- X Axis Labels (Day 1 to 31) -->
+              <g class="x-axis-labels">
+                <ng-container *ngFor="let dayNum of compareDaysArray; let i = index">
+                  <text [attr.x]="getCompareXCoordinate(i)" 
+                        [attr.y]="svgHeight - svgPadding + 18" 
+                        fill="rgba(255, 255, 255, 0.65)" 
+                        font-size="9" 
+                        text-anchor="middle">
+                    Day {{ dayNum }}
+                  </text>
+                </ng-container>
+              </g>
+
+              <!-- LINE CHART DRAWING -->
+              <ng-container *ngIf="compareChartType === 'line'">
+                <!-- Area Fill Paths -->
+                <path *ngFor="let item of compareMonths" 
+                      [attr.d]="getCompareLineAreaPath(item.id)" 
+                      [attr.fill]="'url(#compareGrad_c_' + item.id + ')'" />
+
+                <!-- Line Paths -->
+                <path *ngFor="let item of compareMonths" 
+                      [attr.d]="getCompareLinePath(item.id)" 
+                      fill="transparent" 
+                      [attr.stroke]="item.color" 
+                      stroke-width="3" 
+                      stroke-linecap="round" />
+
+                <!-- Interactive Dots for Hover Tooltip -->
+                <g>
+                  <ng-container *ngFor="let dayNum of compareDaysArray; let i = index">
+                    <ng-container *ngFor="let item of compareMonths">
+                      <circle *ngIf="compareProcessedData[item.id] && compareProcessedData[item.id][i]"
+                              [attr.cx]="getCompareXCoordinate(i)" 
+                              [attr.cy]="getCompareYCoordinate(getCompareMetricValue(compareProcessedData[item.id][i]))" 
+                              r="4" 
+                              fill="#1a1814" 
+                              [attr.stroke]="item.color" 
+                              stroke-width="2"
+                              class="interactive-dot"
+                              (mouseenter)="showCompareTooltip($event, i)"
+                              (mouseleave)="hideCompareTooltip()" />
+                    </ng-container>
+                  </ng-container>
+                </g>
+              </ng-container>
+
+              <!-- BAR CHART DRAWING (Side by side bars) -->
+              <ng-container *ngIf="compareChartType === 'bar'">
+                <g *ngFor="let dayNum of compareDaysArray; let i = index">
+                  <ng-container *ngFor="let item of compareMonths; let mIdx = index">
+                    <rect *ngIf="compareProcessedData[item.id] && compareProcessedData[item.id][i]"
+                          [attr.x]="getCompareBarX(i, mIdx)" 
+                          [attr.y]="getCompareYCoordinate(getCompareMetricValue(compareProcessedData[item.id][i]))" 
+                          [attr.width]="getCompareBarWidth()" 
+                          [attr.height]="svgHeight - svgPadding - getCompareYCoordinate(getCompareMetricValue(compareProcessedData[item.id][i]))"
+                          [attr.fill]="'url(#compareBarGrad_c_' + item.id + ')'" 
+                          rx="1"
+                          class="interactive-bar"
+                          (mouseenter)="showCompareTooltip($event, i)"
+                          (mouseleave)="hideCompareTooltip()" />
+                  </ng-container>
+                </g>
+              </ng-container>
+            </svg>
+
+            <!-- Dynamic Comparison Tooltip -->
+            <div *ngIf="compareHoveredPoint" class="chart-tooltip" [style.left.px]="compareTooltipX" [style.top.px]="compareTooltipY">
+              <div class="tooltip-title text-gold border-bottom border-secondary border-opacity-25 pb-1 mb-2">
+                <i class="bi bi-calendar-event me-1"></i> Day {{ compareHoveredPoint.dayNum }} Comparison
+              </div>
+              <div *ngFor="let p of compareHoveredPoint.points" class="tooltip-row d-flex justify-content-between gap-3 align-items-center my-1">
+                <div class="d-flex align-items-center gap-2">
+                  <span class="legend-dot" [style.background-color]="p.item.color"></span>
+                  <span class="label text-light small">{{ p.item.month }} '{{ p.item.year.slice(-2) }}:</span>
+                </div>
+                <span class="value font-weight-bold" [style.color]="p.item.color">
+                  {{ compareMetric === 'orders' ? p.val + ' orders' : formatCurrency(p.val) }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Day-by-Day Comparison Detailed Table -->
+        <div class="mt-4">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="text-gold font-weight-bold m-0 d-flex align-items-center gap-2">
+              <i class="bi bi-table"></i> Day-by-Day Sales Breakdown Comparison
+            </h6>
+            <button class="btn btn-xs btn-outline-secondary text-light" (click)="showCompareTable = !showCompareTable">
+              {{ showCompareTable ? 'Hide Table' : 'Show Table' }}
+            </button>
+          </div>
+
+          <div *ngIf="showCompareTable" class="table-responsive rounded glass-panel p-2">
+            <table class="table table-dark table-hover table-sm text-center mb-0 align-middle" style="font-size: 0.82rem;">
+              <thead>
+                <tr class="text-gold" style="border-bottom: 2px solid rgba(205, 164, 94, 0.3);">
+                  <th>Day #</th>
+                  <th *ngFor="let item of compareMonths" [style.color]="item.color">
+                    {{ item.month }} {{ item.year }}
+                  </th>
+                  <th>Leader</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let dayNum of compareDaysArray; let i = index" [class.table-active]="compareHoveredPoint?.dayNum === dayNum">
+                  <td class="font-weight-bold text-light">Day {{ dayNum }}</td>
+                  <td *ngFor="let item of compareMonths" [style.color]="item.color">
+                    {{ compareMetric === 'orders' ? getCompareMetricValue(compareProcessedData[item.id] ? compareProcessedData[item.id][i] : undefined) + ' orders' : formatCurrency(getCompareMetricValue(compareProcessedData[item.id] ? compareProcessedData[item.id][i] : undefined)) }}
+                  </td>
+                  <td>
+                    <span class="badge text-dark font-weight-bold" [style.background-color]="getCompareHoveredTopItem(i).color">
+                      {{ getCompareHoveredTopItem(i).month }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
     </div>
     </div>
+
 
     <!-- ========================================================================= -->
     <!-- VIEW 2: CUSTOMERS ANALYTICS & DIRECTORY                                    -->

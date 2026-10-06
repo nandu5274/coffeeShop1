@@ -3,8 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta content="width=device-width, initial-scale=1.0" name="viewport">
-  <!-- Allow browser/CDN caching — previous no-cache forced full re-download every visit -->
-  <meta http-equiv="Cache-Control" content="public, max-age=3600">
+  <!-- Prevent browser from caching entry point index.html so deployments reflect immediately -->
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <title>Cafe Kubera</title>
   <meta name="description" content="Cafe Kubera — menu, orders, and wall AR">
 

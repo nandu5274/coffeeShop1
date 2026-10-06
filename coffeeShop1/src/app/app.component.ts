@@ -4,6 +4,7 @@ import { Component, ElementRef, HostListener, OnDestroy, OnInit, Renderer2, View
 import { NavigationEnd, Router } from '@angular/router';
 import { Howl } from 'howler';
 import { Subscription, filter } from 'rxjs';
+import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
 import { VERSION } from './common/constanst';
 import { isCustomerDeliveryUrl, isStaffShellUrl } from './common/delivery.utils';
 import { HasuraApiService } from './service/hasura.api.service';
@@ -52,7 +53,8 @@ export class AppComponent implements OnInit, OnDestroy {
     private dataService: HasuraApiService,
     private webSocketService: WebSocketService,
     private sharedService: SharedService,
-    private router: Router
+    private router: Router,
+    private swUpdate: SwUpdate
   ) {
     this.sound = new Howl({
       src: ['assets/audio/ipl.mp3'],
@@ -68,6 +70,16 @@ export class AppComponent implements OnInit, OnDestroy {
 
 
   ngOnInit(): void {
+    if (this.swUpdate.isEnabled) {
+      this.swUpdate.versionUpdates
+        .pipe(filter((evt): evt is VersionReadyEvent => evt.type === 'VERSION_READY'))
+        .subscribe(() => {
+          this.swUpdate.activateUpdate().then(() => {
+            document.location.reload();
+          });
+        });
+    }
+
     this.loadScript("assets/js/main.js");
     this.generateHearts();
     this.getLatestVersion()
@@ -275,22 +287,21 @@ export class AppComponent implements OnInit, OnDestroy {
   reloadCount = 0;
   maxReloads = 1;
   reloadMultipleTimes() {
-    const reloadCountCon = sessionStorage.getItem('reloadCount');
-
-    if (reloadCountCon) {
-      this.reloadCount = Number(reloadCountCon)
-      if (this.reloadCount < this.maxReloads) {
-        this.reloadCount++;
-        //  console.log("retry - ",this.reloadCount)
-        sessionStorage.setItem("reloadCount", String(this.reloadCount))
-        // window.location.reload();
-
-      }
+    if (this.swUpdate.isEnabled) {
+      this.swUpdate.checkForUpdate().then((hasUpdate) => {
+        if (hasUpdate) {
+          this.swUpdate.activateUpdate().then(() => {
+            window.location.reload();
+          });
+        } else {
+          window.location.reload();
+        }
+      }).catch(() => {
+        window.location.reload();
+      });
     } else {
-      sessionStorage.setItem("reloadCount", "1")
       window.location.reload();
     }
-
   }
 
 

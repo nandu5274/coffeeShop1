@@ -32,6 +32,13 @@ interface MenuItemSales {
   revenue: number;
 }
 
+export interface CompareMonthItem {
+  id: string;
+  month: string;
+  year: string;
+  color: string;
+}
+
 @Component({
   selector: 'app-dashboard',
   templateUrl: './dashboard.component.html',
@@ -59,8 +66,40 @@ export class DashboardComponent implements OnInit {
   showSpinner: boolean = false;
   chartType: 'line' | 'bar' = 'line';
   
-  // Active View Tab State ('daily' | 'monthly')
-  activeTab: 'daily' | 'monthly' = 'daily';
+  // Active View Tab State ('daily' | 'monthly' | 'compare')
+  activeTab: 'daily' | 'monthly' | 'compare' = 'daily';
+
+  // Month-vs-Month Comparison State (Dynamic Multi-Month Array)
+  compareMonths: CompareMonthItem[] = [];
+  compareChartType: 'line' | 'bar' = 'line';
+  compareMetric: 'revenue' | 'orders' | 'grandTotal' = 'revenue';
+  compareChartSize: 'full' | 'half' = 'full';
+
+  compareProcessedData: { [itemId: string]: SalesDataPoint[] } = {};
+  compareMaxDays: number = 31;
+
+  compareHoveredPoint: {
+    dayIndex: number;
+    dayNum: number;
+    points: { item: CompareMonthItem; data: SalesDataPoint; val: number }[];
+    topItem?: CompareMonthItem;
+    topVal?: number;
+  } | null = null;
+  compareTooltipX: number = 0;
+  compareTooltipY: number = 0;
+  showCompareTable: boolean = true;
+
+  compareColors: string[] = [
+    '#cda45e', // 1. Gold
+    '#00d2ff', // 2. Cyan
+    '#30d530', // 3. Emerald Green
+    '#a855f7', // 4. Violet
+    '#f78f1e', // 5. Orange
+    '#e84949', // 6. Coral Red
+    '#ffe66d', // 7. Yellow
+    '#4ecdc4'  // 8. Turquoise
+  ];
+
 
   // Independent Daily Scope Filters
   dailySelectedDate: string = '';
@@ -219,13 +258,113 @@ export class DashboardComponent implements OnInit {
     return this.activeTab === 'daily' ? this.dailyCuisineSalesData : this.monthlyCuisineSalesData;
   }
 
+  // Search Query & Cuisine Filters for Breakdown Tables
+  dailyItemSearchQuery: string = '';
+  dailyCuisineSearchQuery: string = '';
+  dailyPlatformSearchQuery: string = '';
+  monthlyItemSearchQuery: string = '';
+  monthlyCuisineSearchQuery: string = '';
+  monthlyPlatformSearchQuery: string = '';
+  dailySelectedCuisineFilter: string = 'ALL';
+  monthlySelectedCuisineFilter: string = 'ALL';
+
+  get availableCuisines(): string[] {
+    const defaultList = ['Barista & Beverages', 'Continental', 'Indo-Chinese', 'Starters & Appetizers', 'Desserts & Bakery', 'Chef Specials & Matcha', 'MainCourse'];
+    const set = new Set<string>(defaultList);
+    [...(this.dailyItemSegments || []), ...(this.monthlyItemSegments || [])].forEach(item => {
+      const c = item.cuisine || this.getItemCuisine(item.name);
+      if (c) set.add(c);
+    });
+    return Array.from(set).sort();
+  }
+
+  get filteredDailyItemSegments(): any[] {
+    let items = this.dailyItemSegments || [];
+    if (this.dailySelectedCuisineFilter && this.dailySelectedCuisineFilter !== 'ALL') {
+      items = items.filter(item => {
+        const c = item.cuisine || this.getItemCuisine(item.name);
+        return c.toLowerCase().includes(this.dailySelectedCuisineFilter.toLowerCase()) ||
+               this.dailySelectedCuisineFilter.toLowerCase().includes(c.toLowerCase());
+      });
+    }
+    if (this.dailyItemSearchQuery && this.dailyItemSearchQuery.trim()) {
+      const q = this.dailyItemSearchQuery.trim().toLowerCase();
+      items = items.filter(item =>
+        (item.name && item.name.toLowerCase().includes(q)) ||
+        (item.cuisine && item.cuisine.toLowerCase().includes(q))
+      );
+    }
+    return items;
+  }
+
+  get filteredDailyPlatformSalesData(): any[] {
+    if (!this.dailyPlatformSearchQuery || !this.dailyPlatformSearchQuery.trim()) {
+      return this.dailyPlatformSalesData;
+    }
+    const q = this.dailyPlatformSearchQuery.trim().toLowerCase();
+    return (this.dailyPlatformSalesData || []).filter(item =>
+      item.name && item.name.toLowerCase().includes(q)
+    );
+  }
+
+  get filteredMonthlyItemSegments(): any[] {
+    let items = this.monthlyItemSegments || [];
+    if (this.monthlySelectedCuisineFilter && this.monthlySelectedCuisineFilter !== 'ALL') {
+      items = items.filter(item => {
+        const c = item.cuisine || this.getItemCuisine(item.name);
+        return c.toLowerCase().includes(this.monthlySelectedCuisineFilter.toLowerCase()) ||
+               this.monthlySelectedCuisineFilter.toLowerCase().includes(c.toLowerCase());
+      });
+    }
+    if (this.monthlyItemSearchQuery && this.monthlyItemSearchQuery.trim()) {
+      const q = this.monthlyItemSearchQuery.trim().toLowerCase();
+      items = items.filter(item =>
+        (item.name && item.name.toLowerCase().includes(q)) ||
+        (item.cuisine && item.cuisine.toLowerCase().includes(q))
+      );
+    }
+    return items;
+  }
+
+  get filteredMonthlyPlatformSalesData(): any[] {
+    if (!this.monthlyPlatformSearchQuery || !this.monthlyPlatformSearchQuery.trim()) {
+      return this.monthlyPlatformSalesData;
+    }
+    const q = this.monthlyPlatformSearchQuery.trim().toLowerCase();
+    return (this.monthlyPlatformSalesData || []).filter(item =>
+      item.name && item.name.toLowerCase().includes(q)
+    );
+  }
+
+  get filteredCuisineSalesData(): any[] {
+    const raw = this.activeTab === 'daily' ? this.dailyCuisineSalesData : this.monthlyCuisineSalesData;
+    const query = this.activeTab === 'daily' ? this.dailyCuisineSearchQuery : this.monthlyCuisineSearchQuery;
+    if (!query || !query.trim()) {
+      return raw;
+    }
+    const q = query.trim().toLowerCase();
+    return (raw || []).filter(item => item.name && item.name.toLowerCase().includes(q));
+  }
+
+  getItemsSumQty(items: any[]): number {
+    if (!items || items.length === 0) return 0;
+    return items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+  }
+
+  getItemsSumRevenue(items: any[]): number {
+    if (!items || items.length === 0) return 0;
+    return items.reduce((sum, item) => sum + (Number(item.revenue) || Number(item.amount) || 0), 0);
+  }
+
   // KPI Summaries
   kpis = {
     totalRevenue: 0,
+    grandTotal: 0,
     totalOrders: 0,
     aov: 0,
     topPaymentMode: 'UPI',
-    targetProgress: 75
+    targetProgress: 75,
+    currentMonthGrandTotal: 0
   };
 
   monthlyKpis = {
@@ -235,9 +374,11 @@ export class DashboardComponent implements OnInit {
     targetProgress: 0
   };
 
-  setActiveTab(tab: 'daily' | 'monthly'): void {
+  setActiveTab(tab: 'daily' | 'monthly' | 'compare'): void {
     this.activeTab = tab;
-    this.cuisineViewScope = tab;
+    if (tab === 'daily' || tab === 'monthly') {
+      this.cuisineViewScope = tab;
+    }
     this.processSalesData();
   }
 
@@ -275,6 +416,8 @@ export class DashboardComponent implements OnInit {
     const initialMonth = this.getInitialSelectedMonth();
     this.dailySelectedMonth = initialMonth;
     this.monthlySelectedMonth = initialMonth;
+
+    this.initCompareMonths();
   }
 
   ngOnInit(): void {
@@ -297,8 +440,13 @@ export class DashboardComponent implements OnInit {
     this.isDrawerOpen = false;
   }
 
-  public selectDrawerTab(tab: 'dashboard' | 'customers'): void {
-    this.selectedDrawerTab = tab;
+  public selectDrawerTab(tab: 'dashboard' | 'customers' | 'compare'): void {
+    if (tab === 'compare') {
+      this.selectedDrawerTab = 'dashboard';
+      this.setActiveTab('compare');
+    } else {
+      this.selectedDrawerTab = tab;
+    }
     this.isDrawerOpen = false;
     if (tab === 'customers' && this.customersList.length === 0) {
       this.fetchCustomersData();
@@ -1115,6 +1263,16 @@ export class DashboardComponent implements OnInit {
 
     this.dailySalesData = dailyBaseline;
 
+    const selectedDayNum = this.dailySelectedDate ? parseInt(this.dailySelectedDate.split('-')[2], 10) : 0;
+    if (selectedDayNum >= 1 && selectedDayNum <= dailyBaseline.length) {
+      const selDayData = dailyBaseline[selectedDayNum - 1];
+      this.kpis.grandTotal = selDayData ? (selDayData.grandTotal || selDayData.paidAmount || sumDailyRevenue) : sumDailyRevenue;
+    } else {
+      this.kpis.grandTotal = sumDailyRevenue;
+    }
+
+    this.kpis.currentMonthGrandTotal = dailyBaseline.reduce((acc, d) => acc + (d.grandTotal || 0), 0);
+
 
     // ==========================================
     // 3. PROCESS MONTHLY ANALYTICS DATA (INDEPENDENT SCOPE)
@@ -1264,6 +1422,9 @@ export class DashboardComponent implements OnInit {
     );
     this.monthlyPlatformSalesData = this.calculateRealPlatformShare(monthPayments, monthDailyReports);
     this.monthlyPlatformTotalRevenue = this.monthlyPlatformSalesData.reduce((sum, item) => sum + item.amount, 0);
+
+    // REAL-TIME Month-vs-Month Day Sales Comparison Data
+    this.processComparisonData();
   }
 
   // --- SVG Plotting Calculators for Custom Charts ---
@@ -1415,16 +1576,38 @@ export class DashboardComponent implements OnInit {
     return [0, max * 0.25, max * 0.5, max * 0.75, max];
   }
 
+  private calculateTooltipPosition(event: MouseEvent, offsetY: number = 8): { x: number, y: number } {
+    const target = event.target as Element;
+    const rect = target.getBoundingClientRect();
+    const container = target.closest('.svg-container') || target.closest('.chart-body') || target.closest('svg')?.parentElement;
+    const parentRect = container ? container.getBoundingClientRect() : target.parentElement?.getBoundingClientRect();
+
+    if (!parentRect) {
+      return { x: 0, y: 0 };
+    }
+
+    const parentWidth = parentRect.width;
+    const rawX = rect.left - parentRect.left + rect.width / 2;
+    const halfWidth = parentWidth < 576 ? 90 : 110;
+
+    // Clamp X so the tooltip stays within container boundaries without overlapping Y-axis labels or clipping on mobile
+    const x = parentWidth > (halfWidth * 2 + 16)
+      ? Math.max(halfWidth + 8, Math.min(parentWidth - halfWidth - 8, rawX))
+      : rawX;
+
+    // Position bottom of tooltip 8px directly above top of dot/bar (no graph overlap)
+    const rawY = rect.top - parentRect.top - offsetY;
+    const y = Math.max(10, rawY);
+
+    return { x, y };
+  }
+
   // Mouse Interaction Tooltips (Monthly)
   showPointTooltip(event: MouseEvent, point: any, index: number): void {
     this.hoveredPoint = { ...point, index };
-    const rect = (event.target as HTMLElement).getBoundingClientRect();
-    const parentRect = (event.target as HTMLElement).parentElement?.getBoundingClientRect();
-    
-    if (parentRect) {
-      this.tooltipX = rect.left - parentRect.left + rect.width / 2;
-      this.tooltipY = rect.top - parentRect.top - 2;
-    }
+    const pos = this.calculateTooltipPosition(event);
+    this.tooltipX = pos.x;
+    this.tooltipY = pos.y;
   }
 
   hidePointTooltip(): void {
@@ -1434,13 +1617,9 @@ export class DashboardComponent implements OnInit {
   // Today's Chart Tooltips
   showTodayPointTooltip(event: MouseEvent, point: any, index: number): void {
     this.todayHoveredPoint = { ...point, index };
-    const rect = (event.target as HTMLElement).getBoundingClientRect();
-    const parentRect = (event.target as HTMLElement).parentElement?.getBoundingClientRect();
-    
-    if (parentRect) {
-      this.todayTooltipX = rect.left - parentRect.left + rect.width / 2;
-      this.todayTooltipY = rect.top - parentRect.top - 2;
-    }
+    const pos = this.calculateTooltipPosition(event);
+    this.todayTooltipX = pos.x;
+    this.todayTooltipY = pos.y;
   }
 
   hideTodayPointTooltip(): void {
@@ -1450,13 +1629,9 @@ export class DashboardComponent implements OnInit {
   // Daily Chart Tooltips
   showDailyPointTooltip(event: MouseEvent, point: any, index: number): void {
     this.dailyHoveredPoint = { ...point, index };
-    const rect = (event.target as HTMLElement).getBoundingClientRect();
-    const parentRect = (event.target as HTMLElement).parentElement?.getBoundingClientRect();
-    
-    if (parentRect) {
-      this.dailyTooltipX = rect.left - parentRect.left + rect.width / 2;
-      this.dailyTooltipY = rect.top - parentRect.top - 2;
-    }
+    const pos = this.calculateTooltipPosition(event);
+    this.dailyTooltipX = pos.x;
+    this.dailyTooltipY = pos.y;
   }
 
   hideDailyPointTooltip(): void {
@@ -1638,8 +1813,11 @@ export class DashboardComponent implements OnInit {
       const strokeOffset = this.doughnutCircumference - runningCircumference;
       runningCircumference += strokeLength;
 
+      const cuisine = item.cuisine || this.getItemCuisine(item.name);
+
       return {
         ...item,
+        cuisine,
         color,
         percentage,
         dashArray: `${strokeLength} ${this.doughnutCircumference - strokeLength}`,
@@ -1701,13 +1879,9 @@ export class DashboardComponent implements OnInit {
 
   showProductPointTooltip(event: MouseEvent, point: any, index: number): void {
     this.productHoveredPoint = { ...point, index };
-    const rect = (event.target as HTMLElement).getBoundingClientRect();
-    const parentRect = (event.target as HTMLElement).parentElement?.getBoundingClientRect();
-    
-    if (parentRect) {
-      this.productTooltipX = rect.left - parentRect.left + rect.width / 2;
-      this.productTooltipY = rect.top - parentRect.top - 50;
-    }
+    const pos = this.calculateTooltipPosition(event);
+    this.productTooltipX = pos.x;
+    this.productTooltipY = pos.y;
   }
 
   hideProductPointTooltip(): void {
@@ -1765,13 +1939,9 @@ export class DashboardComponent implements OnInit {
 
   showMonthlyProductPointTooltip(event: MouseEvent, point: any, index: number): void {
     this.monthlyProductHoveredPoint = { ...point, index };
-    const rect = (event.target as HTMLElement).getBoundingClientRect();
-    const parentRect = (event.target as HTMLElement).parentElement?.getBoundingClientRect();
-    
-    if (parentRect) {
-      this.monthlyProductTooltipX = rect.left - parentRect.left + rect.width / 2;
-      this.monthlyProductTooltipY = rect.top - parentRect.top - 50;
-    }
+    const pos = this.calculateTooltipPosition(event);
+    this.monthlyProductTooltipX = pos.x;
+    this.monthlyProductTooltipY = pos.y;
   }
 
   hideMonthlyProductPointTooltip(): void {
@@ -2247,4 +2417,406 @@ export class DashboardComponent implements OnInit {
 
     return timeStr;
   }
+
+  // ==========================================
+  // DYNAMIC MULTI-MONTH DAY SALES COMPARISON METHODS
+  // ==========================================
+
+  initCompareMonths(): void {
+    const initialMonth = this.getInitialSelectedMonth();
+    const idx = this.monthsList.indexOf(initialMonth);
+    const prevIdx = idx > 0 ? idx - 1 : 11;
+    const prevMonth = this.monthsList[prevIdx];
+    const currentYear = this.monthlySelectedYear || '2026';
+    const prevYear = idx === 0 ? (parseInt(currentYear, 10) - 1).toString() : currentYear;
+
+    this.compareMonths = [
+      {
+        id: 'm1',
+        month: prevMonth,
+        year: prevYear,
+        color: this.compareColors[0]
+      },
+      {
+        id: 'm2',
+        month: initialMonth,
+        year: currentYear,
+        color: this.compareColors[1]
+      }
+    ];
+    this.processComparisonData();
+  }
+
+  addCompareMonth(): void {
+    const nextIdx = this.compareMonths.length;
+    const color = this.compareColors[nextIdx % this.compareColors.length];
+    const lastItem = this.compareMonths[this.compareMonths.length - 1];
+    let nextMonthIdx = lastItem ? (this.monthsList.indexOf(lastItem.month) + 1) % 12 : 0;
+    let year = lastItem ? lastItem.year : '2026';
+    if (lastItem && lastItem.month === 'December') {
+      year = (parseInt(year, 10) + 1).toString();
+    }
+
+    const newItem: CompareMonthItem = {
+      id: 'm_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+      month: this.monthsList[nextMonthIdx],
+      year: year,
+      color: color
+    };
+
+    this.compareMonths.push(newItem);
+    this.processComparisonData();
+  }
+
+  removeCompareMonth(index: number): void {
+    if (this.compareMonths.length <= 2) return;
+    this.compareMonths.splice(index, 1);
+    this.processComparisonData();
+  }
+
+  onCompareFilterChange(): void {
+    this.processComparisonData();
+  }
+
+  setComparePreset(preset: 'prev_vs_current' | 'same_month_prev_year' | 'last_3_months'): void {
+    const currentMonthIdx = this.monthsList.indexOf(this.monthlySelectedMonth) !== -1 ? 
+      this.monthsList.indexOf(this.monthlySelectedMonth) : new Date().getMonth();
+    const currentYear = this.monthlySelectedYear || new Date().getFullYear().toString();
+
+    if (preset === 'prev_vs_current') {
+      const prevMonthIdx = (currentMonthIdx - 1 + 12) % 12;
+      const prevYear = currentMonthIdx === 0 ? (parseInt(currentYear, 10) - 1).toString() : currentYear;
+      this.compareMonths = [
+        { id: 'm1', month: this.monthsList[prevMonthIdx], year: prevYear, color: this.compareColors[0] },
+        { id: 'm2', month: this.monthsList[currentMonthIdx], year: currentYear, color: this.compareColors[1] }
+      ];
+    } else if (preset === 'same_month_prev_year') {
+      const prevYear = (parseInt(currentYear, 10) - 1).toString();
+      this.compareMonths = [
+        { id: 'm1', month: this.monthsList[currentMonthIdx], year: prevYear, color: this.compareColors[0] },
+        { id: 'm2', month: this.monthsList[currentMonthIdx], year: currentYear, color: this.compareColors[1] }
+      ];
+    } else if (preset === 'last_3_months') {
+      const m3Idx = currentMonthIdx;
+      const m2Idx = (currentMonthIdx - 1 + 12) % 12;
+      const m1Idx = (currentMonthIdx - 2 + 12) % 12;
+      
+      const y3 = currentYear;
+      const y2 = currentMonthIdx - 1 < 0 ? (parseInt(currentYear, 10) - 1).toString() : currentYear;
+      const y1 = currentMonthIdx - 2 < 0 ? (parseInt(currentYear, 10) - 1).toString() : currentYear;
+
+      this.compareMonths = [
+        { id: 'm1', month: this.monthsList[m1Idx], year: y1, color: this.compareColors[0] },
+        { id: 'm2', month: this.monthsList[m2Idx], year: y2, color: this.compareColors[1] },
+        { id: 'm3', month: this.monthsList[m3Idx], year: y3, color: this.compareColors[2] }
+      ];
+    }
+    this.processComparisonData();
+  }
+
+  generateDailySalesForMonth(monthName: string, yearStr: string): SalesDataPoint[] {
+    const monthIdx = this.monthsList.indexOf(monthName);
+    if (monthIdx === -1) return [];
+
+    let daysInMonth = 30;
+    if (['January', 'March', 'May', 'July', 'August', 'October', 'December'].includes(monthName)) {
+      daysInMonth = 31;
+    } else if (monthName === 'February') {
+      const yearNum = parseInt(yearStr, 10) || 2026;
+      daysInMonth = (yearNum % 4 === 0) ? 29 : 28;
+    }
+
+    const baseline: SalesDataPoint[] = [];
+    for (let day = 1; day <= daysInMonth; day++) {
+      baseline.push({
+        month: day.toString(),
+        revenue: 0,
+        actualAmount: 0,
+        paidAmount: 0,
+        orders: 0,
+        cashAmount: 0,
+        onlineAmount: 0,
+        platformAmount: 0,
+        grandTotal: 0
+      });
+    }
+
+    (this.livePayments || []).forEach(payment => {
+      if (!payment.created_at) return;
+      let str = payment.created_at.trim();
+      if (str.includes('T')) str = str.split('T')[0];
+      if (str.includes(' ')) str = str.split(' ')[0];
+      const dateParts = str.split(/[-\/]/);
+      if (dateParts.length === 3) {
+        let year = '';
+        let monthNum = -1;
+        let dayNum = -1;
+        if (dateParts[0].length === 4) {
+          year = dateParts[0];
+          monthNum = parseInt(dateParts[1], 10) - 1;
+          dayNum = parseInt(dateParts[2], 10);
+        } else if (dateParts[2].length === 4) {
+          year = dateParts[2];
+          monthNum = parseInt(dateParts[0], 10) - 1;
+          dayNum = parseInt(dateParts[1], 10);
+        }
+
+        if (year === yearStr && monthNum === monthIdx) {
+          const actualAmount = Number(payment.actual_amount) || 0;
+          const paidAmount = Number(payment.paid_amount) || 0;
+          const mode = (payment.payment_mode || 'UPI').toLowerCase();
+
+          if (dayNum >= 1 && dayNum <= daysInMonth) {
+            const idx = dayNum - 1;
+            baseline[idx].revenue += actualAmount;
+            baseline[idx].actualAmount += actualAmount;
+            baseline[idx].paidAmount += paidAmount;
+            baseline[idx].orders += 1;
+            if (mode === 'cash') {
+              baseline[idx].cashAmount += paidAmount;
+            } else {
+              baseline[idx].onlineAmount += paidAmount;
+            }
+          }
+        }
+      }
+    });
+
+    (this.liveDailyReports || []).forEach(r => {
+      const reportDate = r.report_date || r.created_at;
+      if (!reportDate) return;
+      let str = reportDate.trim();
+      if (str.includes('T')) str = str.split('T')[0];
+      if (str.includes(' ')) str = str.split(' ')[0];
+      const dateParts = str.split(/[-\/]/);
+      if (dateParts.length === 3) {
+        let year = '';
+        let monthNum = -1;
+        let dayNum = -1;
+        if (dateParts[0].length === 4) {
+          year = dateParts[0];
+          monthNum = parseInt(dateParts[1], 10) - 1;
+          dayNum = parseInt(dateParts[2], 10);
+        } else if (dateParts[2].length === 4) {
+          year = dateParts[2];
+          monthNum = parseInt(dateParts[0], 10) - 1;
+          dayNum = parseInt(dateParts[1], 10);
+        }
+        if (year === yearStr && monthNum === monthIdx && dayNum >= 1 && dayNum <= daysInMonth) {
+          const idx = dayNum - 1;
+          const pTot = r.platform_total != null ? Number(r.platform_total) : ((Number(r.swiggy_amount) || 0) + (Number(r.zomato_amount) || 0) + (Number(r.swiggy_dine_in_amount) || 0) + (Number(r.dstrict_amount) || 0));
+          baseline[idx].platformAmount += pTot;
+        }
+      }
+    });
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const idx = day - 1;
+      baseline[idx].grandTotal = (baseline[idx].paidAmount || 0) + (baseline[idx].platformAmount || 0);
+    }
+
+    return baseline;
+  }
+
+  processComparisonData(): void {
+    if (!this.compareMonths || this.compareMonths.length === 0) {
+      this.initCompareMonths();
+      return;
+    }
+
+    this.compareProcessedData = {};
+    let maxDays = 28;
+
+    this.compareMonths.forEach(item => {
+      const sales = this.generateDailySalesForMonth(item.month, item.year);
+      this.compareProcessedData[item.id] = sales;
+      if (sales.length > maxDays) {
+        maxDays = sales.length;
+      }
+    });
+
+    this.compareMaxDays = maxDays;
+  }
+
+  get compareMaxMetricValue(): number {
+    let allVals: number[] = [100];
+
+    (this.compareMonths || []).forEach(item => {
+      const data = this.compareProcessedData[item.id] || [];
+      data.forEach(d => {
+        allVals.push(this.getCompareMetricValue(d));
+      });
+    });
+
+    const maxVal = Math.max(...allVals);
+    if (this.compareMetric === 'orders') {
+      return Math.ceil(maxVal / 10) * 10 || 50;
+    }
+    return Math.ceil(maxVal / 5000) * 5000 || 10000;
+  }
+
+  getCompareMetricValue(dataPoint: SalesDataPoint | undefined): number {
+    if (!dataPoint) return 0;
+    if (this.compareMetric === 'orders') return dataPoint.orders || 0;
+    if (this.compareMetric === 'grandTotal') return dataPoint.grandTotal || 0;
+    return dataPoint.revenue || 0;
+  }
+
+  getCompareYCoordinate(val: number): number {
+    const usableHeight = this.svgHeight - 2 * this.svgPadding;
+    const ratio = val / this.compareMaxMetricValue;
+    return this.svgHeight - this.svgPadding - (ratio * usableHeight);
+  }
+
+  getCompareXCoordinate(index: number): number {
+    const usableWidth = this.svgWidth - 2 * this.svgPadding;
+    const maxIdx = Math.max(this.compareMaxDays - 1, 1);
+    const spacing = usableWidth / maxIdx;
+    return this.svgPadding + index * spacing;
+  }
+
+  getCompareLinePath(itemId: string): string {
+    const data = this.compareProcessedData[itemId] || [];
+    if (data.length === 0) return '';
+    return data.map((d, i) => {
+      const x = this.getCompareXCoordinate(i);
+      const y = this.getCompareYCoordinate(this.getCompareMetricValue(d));
+      return `${i === 0 ? 'M' : 'L'} ${x} ${y}`;
+    }).join(' ');
+  }
+
+  getCompareLineAreaPath(itemId: string): string {
+    const data = this.compareProcessedData[itemId] || [];
+    if (data.length === 0) return '';
+    const points = data.map((d, i) => {
+      const x = this.getCompareXCoordinate(i);
+      const y = this.getCompareYCoordinate(this.getCompareMetricValue(d));
+      return `${x},${y}`;
+    }).join(' ');
+
+    const firstX = this.getCompareXCoordinate(0);
+    const lastX = this.getCompareXCoordinate(data.length - 1);
+    const basePathY = this.svgHeight - this.svgPadding;
+
+    return `M ${firstX} ${basePathY} L ${points} L ${lastX} ${basePathY} Z`;
+  }
+
+  getCompareBarX(dayIdx: number, monthIdx: number): number {
+    const groupWidth = Math.min(22, (this.svgWidth - 2 * this.svgPadding) / this.compareMaxDays * 0.8);
+    const totalM = Math.max(this.compareMonths.length, 1);
+    const barWidth = groupWidth / totalM;
+    const centerX = this.getCompareXCoordinate(dayIdx);
+    return centerX - (groupWidth / 2) + (monthIdx * barWidth);
+  }
+
+  getCompareBarWidth(): number {
+    const groupWidth = Math.min(22, (this.svgWidth - 2 * this.svgPadding) / this.compareMaxDays * 0.8);
+    const totalM = Math.max(this.compareMonths.length, 1);
+    return Math.max(groupWidth / totalM - 0.5, 2);
+  }
+
+  get compareGridYValues(): number[] {
+    const max = this.compareMaxMetricValue;
+    return [0, max * 0.25, max * 0.5, max * 0.75, max];
+  }
+
+  showCompareTooltip(event: MouseEvent, index: number): void {
+    const points: { item: CompareMonthItem; data: SalesDataPoint; val: number }[] = [];
+
+    this.compareMonths.forEach(item => {
+      const sales = this.compareProcessedData[item.id] || [];
+      const data = sales[index] || { month: (index + 1).toString(), revenue: 0, actualAmount: 0, paidAmount: 0, orders: 0, cashAmount: 0, onlineAmount: 0, platformAmount: 0, grandTotal: 0 };
+      const val = this.getCompareMetricValue(data);
+      points.push({ item, data, val });
+    });
+
+    const sorted = [...points].sort((a, b) => b.val - a.val);
+
+    this.compareHoveredPoint = {
+      dayIndex: index,
+      dayNum: index + 1,
+      points,
+      topItem: sorted[0]?.item,
+      topVal: sorted[0]?.val
+    };
+
+    const pos = this.calculateTooltipPosition(event, 10);
+    this.compareTooltipX = pos.x;
+    this.compareTooltipY = pos.y;
+  }
+
+  hideCompareTooltip(): void {
+    this.compareHoveredPoint = null;
+  }
+
+  getCompareMonthTotal(itemId: string): number {
+    const sales = this.compareProcessedData[itemId] || [];
+    return sales.reduce((acc, d) => acc + this.getCompareMetricValue(d), 0);
+  }
+
+  getCompareMonthAvg(itemId: string): number {
+    const sales = this.compareProcessedData[itemId] || [];
+    if (sales.length === 0) return 0;
+    return this.getCompareMonthTotal(itemId) / sales.length;
+  }
+
+  getCompareMonthBestDay(itemId: string): { day: number, value: number } {
+    const sales = this.compareProcessedData[itemId] || [];
+    if (sales.length === 0) return { day: 0, value: 0 };
+    let max = -1;
+    let bestDay = 1;
+    sales.forEach((d, i) => {
+      const v = this.getCompareMetricValue(d);
+      if (v > max) {
+        max = v;
+        bestDay = i + 1;
+      }
+    });
+    return { day: bestDay, value: max };
+  }
+
+  getShortMonthName(monthName: string): string {
+    if (!monthName) return '';
+    return monthName.substring(0, 3);
+  }
+
+  getShortCompareBadge(): string {
+    if (!this.compareMonths || this.compareMonths.length === 0) return 'Compare';
+    if (this.compareMonths.length === 2) {
+      const m1 = this.getShortMonthName(this.compareMonths[0].month);
+      const m2 = this.getShortMonthName(this.compareMonths[1].month);
+      return `${m1} vs ${m2}`;
+    }
+    const m1 = this.getShortMonthName(this.compareMonths[0].month);
+    const m2 = this.getShortMonthName(this.compareMonths[1].month);
+    const count = this.compareMonths.length - 2;
+    return `${m1}, ${m2} +${count}`;
+  }
+
+  getCompareHoveredTopItem(dayIndex: number): CompareMonthItem {
+    let topVal = -1;
+    let topItem = this.compareMonths[0];
+
+    (this.compareMonths || []).forEach(item => {
+      const data = this.compareProcessedData[item.id] ? this.compareProcessedData[item.id][dayIndex] : undefined;
+      const val = this.getCompareMetricValue(data);
+      if (val > topVal) {
+        topVal = val;
+        topItem = item;
+      }
+    });
+
+    return topItem || this.compareMonths[0];
+  }
+
+  get compareDaysArray(): number[] {
+    const arr: number[] = [];
+    for (let i = 1; i <= this.compareMaxDays; i++) {
+      arr.push(i);
+    }
+    return arr;
+  }
 }
+
+
+
