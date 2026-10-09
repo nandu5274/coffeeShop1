@@ -1,9 +1,10 @@
 import { Component, OnInit } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { HasuraApiService } from '../service/hasura.api.service';
 import { SharedService } from '../service/shared-service';
 import { CustomerService } from '../service/customer.service';
 import * as menuListJsonData from 'src/app/sampleResponse/menu-list.json';
-import { KUBERA_HEALTH_MASTER_OTP } from '../common/constanst';
+import { KUBERA_HEALTH_MASTER_OTP, ENABLE_REDIS_CACHE } from '../common/constanst';
 
 interface SalesDataPoint {
   month: string;
@@ -620,59 +621,212 @@ export class DashboardComponent implements OnInit {
     this.loginErrorMsg = null;
   }
 
-  refreshDashboardData(): void {
-    this.showSpinner = true;
-
-    this.hasuraService.getDailySalesReportFromAlive().subscribe({
-      next: (res: any) => {
-        const reports = res?.data?.daily_sales_reports || res?.data?.daily_sales_report || [];
-        if (reports.length > 0) {
-          this.liveDailyReports = reports;
-        }
-      },
-      error: (err) => console.error('Error fetching daily sales reports:', err)
+  getTodayDatePatterns(): {
+    todayMMDDYYYY: string;
+    todayYYYYMMDD: string;
+    patternMMDDYYYY: string;
+    patternYYYYMMDD: string;
+    patternAlt1: string;
+    patternAlt2: string;
+  } {
+    const today = new Date();
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
     });
+    const parts = formatter.formatToParts(today);
+    const m = parts.find(p => p.type === 'month')?.value || '';
+    const d = parts.find(p => p.type === 'day')?.value || '';
+    const y = parts.find(p => p.type === 'year')?.value || '';
 
-    this.hasuraService.getPaymentDetailsFromAlive().subscribe({
-      next: (res) => {
-        if (res && res.data && res.data.payment_details) {
-          this.livePayments = res.data.payment_details;
-        }
-        this.fetchOrdersAndProcess();
-      },
-      error: (err) => {
-        console.error('Error fetching payments:', err);
-        this.fetchOrdersAndProcess(); // Fallback to simulated + local
-      }
-    });
+    const todayMMDDYYYY = `${m}-${d}-${y}`;
+    const todayYYYYMMDD = `${y}-${m}-${d}`;
+
+    const mNum = parseInt(m, 10).toString();
+    const dNum = parseInt(d, 10).toString();
+    const alt1 = `${mNum}-${dNum}-${y}`;
+    const alt2 = `${y}-${mNum}-${dNum}`;
+
+    return {
+      todayMMDDYYYY,
+      todayYYYYMMDD,
+      patternMMDDYYYY: `%${todayMMDDYYYY}%`,
+      patternYYYYMMDD: `%${todayYYYYMMDD}%`,
+      patternAlt1: `%${alt1}%`,
+      patternAlt2: `%${alt2}%`
+    };
   }
 
-  fetchOrdersAndProcess(): void {
-    this.hasuraService.getOrdersFromAlive().subscribe({
-      next: (res) => {
-        if (res && res.data) {
-          if (res.data.order) {
-            this.liveOrders = res.data.order;
-          }
-          if (res.data.order_item) {
-            this.liveOrderItems = res.data.order_item;
-          }
-        }
+  isRecordFromToday(recordDate: string, todayMMDDYYYY: string, todayYYYYMMDD: string): boolean {
+    if (!recordDate) return false;
+    const str = recordDate.trim();
+    return str.includes(todayMMDDYYYY) || str.includes(todayYYYYMMDD);
+  }
+
+  dataSourceInfo: { label: string; icon: string; type: 'redis' | 'db' | 'loading'; detail: string } = {
+    label: 'Loading...',
+    icon: 'bi-arrow-repeat spin',
+    type: 'loading',
+    detail: 'Fetching analytics data...'
+  };
+
+  async refreshDashboardData(): Promise<void> {
+    this.showSpinner = true;
+    this.dataSourceInfo = {
+      label: 'Fetching...',
+      icon: 'bi-arrow-repeat spin',
+      type: 'loading',
+      detail: 'Fetching analytics data...'
+    };
+    const { todayMMDDYYYY, todayYYYYMMDD, patternMMDDYYYY, patternYYYYMMDD, patternAlt1, patternAlt2 } = this.getTodayDatePatterns();
+
+    if (!ENABLE_REDIS_CACHE) {
+      await this.fetchFullFromDatabase();
+      return;
+    }
+
+    try {
+      // 1. Try to fetch historical data from Redis cache
+      const cachedHistorical = await this.hasuraService.fetchRedisDashboardData();
+
+      if (cachedHistorical && cachedHistorical.cachedDate === todayMMDDYYYY) {
+        // CACHE HIT: Redis has valid historical data up to yesterday!
+        const historicalPayments = cachedHistorical.payments || [];
+        const historicalOrders = cachedHistorical.orders || [];
+        const historicalOrderItems = cachedHistorical.orderItems || [];
+        const historicalReports = cachedHistorical.dailyReports || [];
+
+        // 2. Query DB ONLY for TODAY'S live data
+        const [todayPaymentsRes, todayOrdersRes, todayReportsRes] = await Promise.all([
+          firstValueFrom(this.hasuraService.getTodayPaymentDetailsFromAlive(todayYYYYMMDD, todayMMDDYYYY)).catch(() => null),
+          firstValueFrom(this.hasuraService.getTodayOrdersFromAlive(todayYYYYMMDD, todayMMDDYYYY)).catch(() => null),
+          firstValueFrom(this.hasuraService.getTodayDailySalesReportFromAlive(todayYYYYMMDD, todayMMDDYYYY)).catch(() => null)
+        ]);
+
+        const todayPayments = todayPaymentsRes?.data?.payment_details || [];
+        const todayOrders = todayOrdersRes?.data?.order || [];
+        const todayOrderItems = todayOrdersRes?.data?.order_item || [];
+        const todayReports = todayReportsRes?.data?.daily_sales_reports || todayReportsRes?.data?.daily_sales_report || [];
+
+        // 3. Merge live today data + cached historical data
+        this.livePayments = [...todayPayments, ...historicalPayments];
+        this.liveOrders = [...todayOrders, ...historicalOrders];
+        this.liveOrderItems = [...todayOrderItems, ...historicalOrderItems];
+        this.liveDailyReports = [...todayReports, ...historicalReports];
+
+        this.dataSourceInfo = {
+          label: 'Redis Cache + Live DB',
+          icon: 'bi-lightning-charge-fill',
+          type: 'redis',
+          detail: 'Older data retrieved instantly from Upstash Redis cache. Today\'s live data fetched directly from Hasura DB.'
+        };
+
         if (!this.selectedDate) {
           this.selectedDate = this.getInitialSelectedDate();
         }
         this.processSalesData();
         this.showSpinner = false;
-      },
-      error: (err) => {
-        console.error('Error fetching orders:', err);
-        if (!this.selectedDate) {
-          this.selectedDate = this.getInitialSelectedDate();
-        }
-        this.processSalesData(); // Fallback
-        this.showSpinner = false;
+        return;
       }
-    });
+    } catch (err) {
+      console.warn('Redis cache lookup error, falling back to database fetch:', err);
+    }
+
+    // CACHE MISS or OUTDATED CACHE DATE:
+    // Fetch full data from Database, separate today vs historical, save historical into Redis, and process.
+    await this.fetchFullAndCacheHistorical(todayMMDDYYYY, todayYYYYMMDD);
+  }
+
+  async fetchFullAndCacheHistorical(todayMMDDYYYY: string, todayYYYYMMDD: string): Promise<void> {
+    try {
+      const [paymentsRes, ordersRes, reportsRes] = await Promise.all([
+        firstValueFrom(this.hasuraService.getPaymentDetailsFromAlive()).catch(() => null),
+        firstValueFrom(this.hasuraService.getOrdersFromAlive()).catch(() => null),
+        firstValueFrom(this.hasuraService.getDailySalesReportFromAlive()).catch(() => null)
+      ]);
+
+      const allPayments = paymentsRes?.data?.payment_details || [];
+      const allOrders = ordersRes?.data?.order || [];
+      const allOrderItems = ordersRes?.data?.order_item || [];
+      const allReports = reportsRes?.data?.daily_sales_reports || reportsRes?.data?.daily_sales_report || [];
+
+      // Separate today vs historical
+      const historicalPayments = allPayments.filter((p: any) => !this.isRecordFromToday(p.created_at, todayMMDDYYYY, todayYYYYMMDD));
+      const historicalOrders = allOrders.filter((o: any) => !this.isRecordFromToday(o.created_at, todayMMDDYYYY, todayYYYYMMDD));
+      const historicalOrderItems = allOrderItems.filter((i: any) => !this.isRecordFromToday(i.created_at, todayMMDDYYYY, todayYYYYMMDD));
+      const historicalReports = allReports.filter((r: any) => !this.isRecordFromToday(r.report_date || r.created_at, todayMMDDYYYY, todayYYYYMMDD));
+
+      const cachePayload = {
+        cachedDate: todayMMDDYYYY,
+        payments: historicalPayments,
+        orders: historicalOrders,
+        orderItems: historicalOrderItems,
+        dailyReports: historicalReports
+      };
+
+      // Store historical data asynchronously in Redis
+      this.hasuraService.setRedisDashboardData(cachePayload).catch(err => {
+        console.error('Failed to update Redis dashboard cache:', err);
+      });
+
+      this.livePayments = allPayments;
+      this.liveOrders = allOrders;
+      this.liveOrderItems = allOrderItems;
+      this.liveDailyReports = allReports;
+
+      this.dataSourceInfo = {
+        label: 'Direct Database',
+        icon: 'bi-database-fill',
+        type: 'db',
+        detail: 'Historical cache built/updated from Hasura Database.'
+      };
+
+      if (!this.selectedDate) {
+        this.selectedDate = this.getInitialSelectedDate();
+      }
+      this.processSalesData();
+    } catch (err) {
+      console.error('Error fetching full data from database:', err);
+    } finally {
+      this.showSpinner = false;
+    }
+  }
+
+  async fetchFullFromDatabase(): Promise<void> {
+    try {
+      const [paymentsRes, ordersRes, reportsRes] = await Promise.all([
+        firstValueFrom(this.hasuraService.getPaymentDetailsFromAlive()).catch(() => null),
+        firstValueFrom(this.hasuraService.getOrdersFromAlive()).catch(() => null),
+        firstValueFrom(this.hasuraService.getDailySalesReportFromAlive()).catch(() => null)
+      ]);
+
+      this.livePayments = paymentsRes?.data?.payment_details || [];
+      this.liveOrders = ordersRes?.data?.order || [];
+      this.liveOrderItems = ordersRes?.data?.order_item || [];
+      this.liveDailyReports = reportsRes?.data?.daily_sales_reports || reportsRes?.data?.daily_sales_report || [];
+
+      this.dataSourceInfo = {
+        label: 'Direct Database',
+        icon: 'bi-database-fill',
+        type: 'db',
+        detail: 'Full dataset fetched directly from Hasura Database.'
+      };
+
+      if (!this.selectedDate) {
+        this.selectedDate = this.getInitialSelectedDate();
+      }
+      this.processSalesData();
+    } catch (err) {
+      console.error('Error fetching full data from database:', err);
+    } finally {
+      this.showSpinner = false;
+    }
+  }
+
+  fetchOrdersAndProcess(): void {
+    this.refreshDashboardData();
   }
 
   getInitialSelectedMonth(): string {

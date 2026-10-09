@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Observable } from 'rxjs';
-import { KUBERA_ACCOUNT_GRAPHQL_API, KUBERA_ACCOUNT_GRAPHQL_GET_CONFIG_API, KUBERA_ACCOUNT_GRAPHQL_GET_CONFIG_BY_TYPE_API, KUBERA_ACCOUNT_GRAPHQL_KEY, KUBERA_ACCOUNT_GRAPHQL_QUERY_API, KUBERA_ACCOUNT_GRAPHQL_UPDATE_CONFIG_BY_TYPE_API, DAILY_SALES_REPORT_API, PAYMENT_HASURA_ADMIN_SECRET } from '../common/constanst';
+import { Observable, firstValueFrom } from 'rxjs';
+import { KUBERA_ACCOUNT_GRAPHQL_API, KUBERA_ACCOUNT_GRAPHQL_GET_CONFIG_API, KUBERA_ACCOUNT_GRAPHQL_GET_CONFIG_BY_TYPE_API, KUBERA_ACCOUNT_GRAPHQL_KEY, KUBERA_ACCOUNT_GRAPHQL_QUERY_API, KUBERA_ACCOUNT_GRAPHQL_UPDATE_CONFIG_BY_TYPE_API, DAILY_SALES_REPORT_API, PAYMENT_HASURA_ADMIN_SECRET, DASHBOARD_REDIS_REST_URL, DASHBOARD_REDIS_REST_TOKEN, ENABLE_REDIS_CACHE } from '../common/constanst';
 import { gql } from 'graphql-tag';
 
 @Injectable({
@@ -291,5 +291,161 @@ export class HasuraApiService {
       `
     };
     return this.http.post<any>('https://alive-bedbug-11.hasura.app/v1/graphql', body, { headers });
+  }
+
+  getTodayPaymentDetailsFromAlive(d1: string, d2: string): Observable<any> {
+    const headers = new HttpHeaders({
+      'Content-Type': 'application/json',
+      'x-hasura-admin-secret': PAYMENT_HASURA_ADMIN_SECRET
+    });
+    const body = {
+      query: `
+        query {
+          payment_details(
+            where: {
+              _or: [
+                { created_at: { _eq: "${d1}" } },
+                { created_at: { _eq: "${d2}" } },
+                { created_at: { _gte: "${d1}" } }
+              ]
+            },
+            order_by: { created_at: desc }
+          ) {
+            id
+            actual_amount
+            paid_amount
+            payment_mode
+            created_at
+            created_time
+            bill_no
+            order_id
+          }
+        }
+      `
+    };
+    return this.http.post<any>('https://alive-bedbug-11.hasura.app/v1/graphql', body, { headers });
+  }
+
+  getTodayOrdersFromAlive(d1: string, d2: string): Observable<any> {
+    const headers = new HttpHeaders({
+      'Content-Type': 'application/json',
+      'x-hasura-admin-secret': PAYMENT_HASURA_ADMIN_SECRET
+    });
+    const body = {
+      query: `
+        query {
+          order(
+            where: {
+              _or: [
+                { created_at: { _eq: "${d1}" } },
+                { created_at: { _eq: "${d2}" } },
+                { created_at: { _gte: "${d1}" } }
+              ]
+            },
+            order_by: { created_at: desc }
+          ) {
+            id
+            order_ref_id
+            order_status
+            table_no
+            created_at
+          }
+          order_item(
+            where: {
+              _or: [
+                { created_at: { _eq: "${d1}" } },
+                { created_at: { _eq: "${d2}" } },
+                { created_at: { _gte: "${d1}" } }
+              ]
+            },
+            order_by: { created_at: desc }
+          ) {
+            id
+            item_name
+            item_quantity
+            item_description
+            created_at
+            order_ref_id
+            order_id
+          }
+        }
+      `
+    };
+    return this.http.post<any>('https://alive-bedbug-11.hasura.app/v1/graphql', body, { headers });
+  }
+
+  getTodayDailySalesReportFromAlive(d1: string, d2: string): Observable<any> {
+    const headers = new HttpHeaders({
+      'Content-Type': 'application/json',
+      'x-hasura-admin-secret': PAYMENT_HASURA_ADMIN_SECRET
+    });
+    const body = {
+      query: `
+        query {
+          daily_sales_reports(
+            where: {
+              _or: [
+                { report_date: { _eq: "${d1}" } },
+                { report_date: { _eq: "${d2}" } },
+                { created_at: { _gte: "${d1}" } }
+              ]
+            },
+            order_by: { report_date: desc }
+          ) {
+            report_date
+            total_orders
+            total_actual
+            total_paid
+            difference
+            cash_amount
+            online_amount
+            swiggy_amount
+            zomato_amount
+            swiggy_dine_in_amount
+            dstrict_amount
+            platform_total
+            grand_total
+            created_at
+          }
+        }
+      `
+    };
+    return this.http.post<any>('https://alive-bedbug-11.hasura.app/v1/graphql', body, { headers });
+  }
+
+  async fetchRedisDashboardData(): Promise<any> {
+    const headers = new HttpHeaders({
+      'Authorization': `Bearer ${DASHBOARD_REDIS_REST_TOKEN}`,
+      'Content-Type': 'application/json'
+    });
+    try {
+      const response = await firstValueFrom(
+        this.http.post<any>(DASHBOARD_REDIS_REST_URL, ['GET', 'dashboard_historical_data'], { headers })
+      );
+      if (response && response.result) {
+        return typeof response.result === 'string' ? JSON.parse(response.result) : response.result;
+      }
+    } catch (e) {
+      console.error('Failed to fetch dashboard historical data from Redis:', e);
+    }
+    return null;
+  }
+
+  async setRedisDashboardData(data: any): Promise<any> {
+    const headers = new HttpHeaders({
+      'Authorization': `Bearer ${DASHBOARD_REDIS_REST_TOKEN}`,
+      'Content-Type': 'application/json'
+    });
+    try {
+      await firstValueFrom(
+        this.http.post<any>(
+          DASHBOARD_REDIS_REST_URL,
+          ['SET', 'dashboard_historical_data', JSON.stringify(data)],
+          { headers }
+        )
+      );
+    } catch (e) {
+      console.error('Failed to set dashboard historical data in Redis:', e);
+    }
   }
 }

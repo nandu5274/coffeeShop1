@@ -35,6 +35,77 @@ $text-muted: rgba(255, 255, 255, 0.6);
   margin-top: 0.5rem;
 }
 
+.data-source-pill-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 14px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: all 0.2s ease;
+  cursor: help;
+  line-height: 1.2;
+
+  i {
+    font-size: 0.78rem;
+  }
+
+  &.pill-redis {
+    background: rgba(205, 164, 94, 0.15);
+    border: 1px solid rgba(205, 164, 94, 0.35);
+    color: #cda45e;
+    box-shadow: 0 0 8px rgba(205, 164, 94, 0.15);
+
+    i {
+      color: #ffd700;
+    }
+
+    &:hover {
+      background: rgba(205, 164, 94, 0.25);
+      border-color: rgba(205, 164, 94, 0.6);
+      transform: scale(1.05);
+    }
+  }
+
+  &.pill-db {
+    background: rgba(13, 202, 240, 0.15);
+    border: 1px solid rgba(13, 202, 240, 0.35);
+    color: #0dcaf2;
+    box-shadow: 0 0 8px rgba(13, 202, 240, 0.15);
+
+    i {
+      color: #0dcaf2;
+    }
+
+    &:hover {
+      background: rgba(13, 202, 240, 0.25);
+      border-color: rgba(13, 202, 240, 0.6);
+      transform: scale(1.05);
+    }
+  }
+
+  &.pill-loading {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: rgba(255, 255, 255, 0.7);
+    padding: 3px 7px;
+  }
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+  display: inline-block;
+}
+
 .controls-panel {
   display: flex;
   align-items: flex-end;
