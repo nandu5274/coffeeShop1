@@ -1640,11 +1640,17 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
       let orderIds = idsStr.split(',').map((idStr: string) => parseInt(idStr.trim())).filter((id: number) => !isNaN(id));
       let primaryOrderId = orderIds[0] || null;
 
+      const parseTableNo = (val: any): number => {
+        if (val === null || val === undefined || val === '') return 0;
+        const num = Number(val);
+        return isNaN(num) ? 0 : num;
+      };
+
       const orderData = (data.order || []).map((o: any) => {
         return {
-          id: o.original_id ? Number(o.original_id) : null,
-          order_ref_id: o.order_ref_id ? Number(o.order_ref_id) : null,
-          table_no: o.table_no ? Number(o.table_no) : null,
+          id: o.original_id ? Number(o.original_id) : (o.id ? Number(o.id) : null),
+          order_ref_id: o.order_ref_id ? Number(o.order_ref_id) : 0,
+          table_no: parseTableNo(o.table_no),
           table_place: o.table_place || "",
           customer_number: o.customer_number || "",
           employee: o.employee || "",
