@@ -393,58 +393,185 @@
     left: 60px; /* Adjust spacing between hearts */
 }
 
-.modal {
-  backdrop-filter: blur(5px); 
+/* Ultra-Luxury Cafe Kubera Advertising Modal Popup */
+.ad-modal-overlay {
   position: fixed;
   top: 0;
   left: 0;
-  width: 100%;
-  height: 100%;
+  width: 100vw;
+  height: 100vh;
+  background: radial-gradient(circle at center, rgba(32, 28, 22, 0.94) 0%, rgba(8, 7, 6, 0.97) 100%);
+  backdrop-filter: blur(16px) saturate(190%);
+  -webkit-backdrop-filter: blur(16px) saturate(190%);
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 1000; /* Ensure it's above other content */
-  perspective: 1000px; /* Add perspective for 3D effect */
-  transform: translateZ(50px); /* Move the modal forward in 3D space */
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2), 0 8px 16px rgba(0, 0, 0, 0.2); /* Add shadows for depth */
+  z-index: 99999;
+  padding: 16px;
+  animation: adModalFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.modal-content {
-  background: transparent;
-  border-radius: 5px;
-  border: azure;
- 
-}
-.imag-size{
-
-width: 83vh;
-height: auto;
-
-}
-
-
-
-.pop-up-btm{
-  margin: 0 0 0 15px;
-  border: 2px solid #cda45e;
-  color: white;
-  background: none;
-  border-radius: 50px;
-  padding: 8px 25px;
-  text-transform: uppercase;
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 1px;
-  transition: 0.3s;
-  width: 9em;
-  align-self: center;
-}
-@media (max-width: 768px) {
-  .imag-size{
-
-width: 100%;
-height: auto;
+@keyframes adModalFadeIn {
+  from {
+    opacity: 0;
   }
+  to {
+    opacity: 1;
+  }
+}
+
+.ad-modal-card {
+  position: relative;
+  background: linear-gradient(165deg, rgba(28, 25, 20, 0.98) 0%, rgba(12, 11, 9, 0.99) 100%);
+  border: 1px solid rgba(205, 164, 94, 0.45);
+  border-radius: 24px;
+  box-shadow: 
+    0 30px 80px rgba(0, 0, 0, 0.9),
+    0 0 50px rgba(205, 164, 94, 0.22),
+    inset 0 1px 2px rgba(255, 255, 255, 0.15);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: fit-content;
+  max-width: min(92vw, 440px);
+  max-height: 94vh;
+  overflow: hidden;
+  padding: 12px;
+  animation: adModalPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25) forwards;
+}
+
+@keyframes adModalPop {
+  from {
+    transform: scale(0.9) translateY(28px);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.ad-modal-ambient-glow {
+  position: absolute;
+  top: -40px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 240px;
+  height: 180px;
+  background: radial-gradient(circle, rgba(205, 164, 94, 0.35) 0%, rgba(205, 164, 94, 0) 70%);
+  filter: blur(40px);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ad-modal-top-bar {
+  position: relative;
+  z-index: 5;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  padding: 0 2px;
+}
+
+.ad-modal-badge {
+  background: linear-gradient(135deg, rgba(205, 164, 94, 0.2) 0%, rgba(205, 164, 94, 0.06) 100%);
+  border: 1px solid rgba(205, 164, 94, 0.45);
+  color: #cda45e;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  border-radius: 30px;
+  padding: 5px 14px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  i {
+    color: #e6c27a;
+    font-size: 11px;
+    animation: goldPulse 2s infinite alternate;
+  }
+}
+
+@keyframes goldPulse {
+  0% { transform: scale(1); filter: drop-shadow(0 0 2px rgba(205, 164, 94, 0.5)); }
+  100% { transform: scale(1.2); filter: drop-shadow(0 0 8px rgba(205, 164, 94, 0.9)); }
+}
+
+.ad-modal-close-btn {
+  position: relative;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(22, 19, 16, 0.85);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(205, 164, 94, 0.55);
+  color: #cda45e;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+
+  &:hover {
+    background: #cda45e;
+    color: #12100e;
+    border-color: #cda45e;
+    transform: rotate(90deg) scale(1.12);
+    box-shadow: 0 0 22px rgba(205, 164, 94, 0.75);
+  }
+
+  &:active {
+    transform: scale(0.92);
+  }
+}
+
+.ad-modal-body {
+  position: relative;
+  z-index: 2;
+  width: fit-content;
+  max-width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+  padding: 0;
+}
+
+.ad-img-frame {
+  position: relative;
+  width: auto;
+  max-width: 100%;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(205, 164, 94, 0.35);
+  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.75);
+  background: transparent;
+}
+
+.ad-modal-img {
+  width: auto;
+  max-width: min(88vw, 410px);
+  height: auto;
+  max-height: 78vh;
+  display: block;
+  object-fit: contain;
+  transition: transform 0.5s ease;
+}
+
+.ad-img-frame:hover .ad-modal-img {
+  transform: scale(1.01);
 }
 
 .container {

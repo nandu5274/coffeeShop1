@@ -11,18 +11,18 @@ import { HasuraApiService } from './service/hasura.api.service';
 import { WebSocketService } from './service/WebSocket.service';
 import { SharedService } from './service/shared-service';
 @Component({
-    selector: 'app-root',
-    templateUrl: './app.component.html',
-    styleUrls: ['./app.component.scss'],
-    animations: [
-        trigger('slideInOut', [
-            transition(':enter', [
-                style({ transform: 'translateX(100%)' }),
-                animate('300ms ease-in', style({ transform: 'translateX(0%)' }))
-            ]),
+  selector: 'app-root',
+  templateUrl: './app.component.html',
+  styleUrls: ['./app.component.scss'],
+  animations: [
+    trigger('slideInOut', [
+      transition(':enter', [
+        style({ transform: 'translateX(100%)' }),
+        animate('300ms ease-in', style({ transform: 'translateX(0%)' }))
+      ]),
 
-        ])
-    ]
+    ])
+  ]
 })
 export class AppComponent implements OnInit, OnDestroy {
   title = 'cofeeshop1';
@@ -83,7 +83,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.loadScript("assets/js/main.js");
     this.generateHearts();
     this.getLatestVersion()
-    //this.openModal('d')
+    this.openModal('d')
 
     //below code is for popups 
 
@@ -209,10 +209,15 @@ export class AppComponent implements OnInit, OnDestroy {
     const screenWidth = window.innerWidth;
     if (screenWidth < 768) {
       // Set image for small screens
-      this.imageUrl = 'assets/img/event/wing.jpeg';
+      this.imageUrl = 'assets/img/event/exp.jpg';
     } else {
       // Set image for larger screens
-      this.imageUrl = 'assets/img/event/wing.jpeg';
+      this.imageUrl = 'assets/img/event/exp-L.jpg';
+    }
+    // Instant browser image preloader
+    if (typeof window !== 'undefined' && this.imageUrl) {
+      const preloadImg = new Image();
+      preloadImg.src = this.imageUrl;
     }
   }
   showPopup: boolean = false;

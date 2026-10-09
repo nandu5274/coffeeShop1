@@ -2,24 +2,35 @@
 
   <!--  below code is for popups -->
 
-  <div *ngIf="showModal" class="modal">
-    <div class="modal-content">
-      <button (click)="closeModal()" style="width: 9em; background: #5c2120;
-      align-self: center;     position: fixed;" class=" pop-up-btm">close</button>
+  <!--  below code is for popups -->
 
-      <div class="test" style=" height: 86vh;
-      padding: 2em;
-      
-      overflow-y: auto;">
-        <div style="text-align: center; display: flex; justify-content: center; align-items: center; min-height: 70vh;">
-          <img [src]="imageUrl" alt="Responsive Image" class="imag-size">
-        </div>
+  <div *ngIf="showModal" class="ad-modal-overlay" (click)="closeModal()">
+    <div class="ad-modal-card" (click)="$event.stopPropagation()">
+      <!-- Ambient Background Glow -->
+      <div class="ad-modal-ambient-glow"></div>
 
-
+      <!-- Luxury Header Bar with Badge and Close Button -->
+      <div class="ad-modal-top-bar">
+        <span class="ad-modal-badge">
+          <i class="fas fa-crown"></i> NEW ARRIVAL
+        </span>
+        <button (click)="closeModal()" class="ad-modal-close-btn" title="Close Announcement">
+          <i class="fas fa-times"></i>
+        </button>
       </div>
 
+      <!-- Main Banner Body -->
+      <div class="ad-modal-body">
+        <div class="ad-img-frame">
+          <img [src]="imageUrl" alt="Cafe Kubera Special Event" class="ad-modal-img" loading="eager" fetchpriority="high" decoding="async">
+          <div class="ad-img-shine"></div>
+        </div>
+      </div>
     </div>
   </div>
+
+
+  <!--  above code is for popups -->
 
 
   <!--  above code is for popups -->
