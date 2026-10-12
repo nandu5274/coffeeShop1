@@ -574,6 +574,177 @@
   transform: scale(1.01);
 }
 
+/* Luxury Version Update Screen Overlay */
+.version-update-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: radial-gradient(circle at center, rgba(30, 26, 20, 0.95) 0%, rgba(8, 7, 6, 0.98) 100%);
+  backdrop-filter: blur(18px) saturate(200%);
+  -webkit-backdrop-filter: blur(18px) saturate(200%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 9999999;
+  padding: 20px;
+  animation: adModalFadeIn 0.35s ease-out forwards;
+}
+
+.version-update-card {
+  position: relative;
+  background: linear-gradient(165deg, rgba(28, 25, 20, 0.98) 0%, rgba(14, 13, 11, 0.99) 100%);
+  border: 1px solid rgba(205, 164, 94, 0.45);
+  border-radius: 24px;
+  box-shadow: 
+    0 30px 80px rgba(0, 0, 0, 0.9),
+    0 0 50px rgba(205, 164, 94, 0.25),
+    inset 0 1px 2px rgba(255, 255, 255, 0.15);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 400px;
+  width: 90vw;
+  padding: 32px 24px;
+  overflow: hidden;
+  animation: adModalPop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.25) forwards;
+}
+
+.version-update-glow {
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 200px;
+  height: 150px;
+  background: radial-gradient(circle, rgba(205, 164, 94, 0.35) 0%, rgba(205, 164, 94, 0) 70%);
+  filter: blur(35px);
+  pointer-events: none;
+}
+
+.version-icon-wrap {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(205, 164, 94, 0.25) 0%, rgba(205, 164, 94, 0.05) 100%);
+  border: 1px solid rgba(205, 164, 94, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  box-shadow: 0 0 25px rgba(205, 164, 94, 0.3);
+
+  i {
+    color: #cda45e;
+    font-size: 22px;
+  }
+}
+
+.version-title {
+  color: #cda45e;
+  font-size: 19px;
+  font-weight: 700;
+  margin: 0 0 8px 0;
+  letter-spacing: 0.5px;
+}
+
+.version-desc {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0 0 18px 0;
+}
+
+.version-status-pill {
+  background: rgba(205, 164, 94, 0.12);
+  border: 1px solid rgba(205, 164, 94, 0.3);
+  color: #e6c27a;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 16px;
+  border-radius: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+
+  .pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #cda45e;
+    box-shadow: 0 0 8px #cda45e;
+    animation: goldPulse 1.5s infinite alternate;
+  }
+}
+
+.version-icon-wrap.error-icon {
+  background: rgba(220, 53, 69, 0.15);
+  border-color: rgba(220, 53, 69, 0.5);
+  box-shadow: 0 0 25px rgba(220, 53, 69, 0.35);
+
+  i {
+    color: #ff5252;
+    font-size: 24px;
+  }
+}
+
+.version-title.error-title {
+  color: #ff5252;
+}
+
+.version-status-warning-box {
+  background: rgba(220, 53, 69, 0.12);
+  border: 1px solid rgba(220, 53, 69, 0.4);
+  color: #ff8a8a;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 12px 16px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.version-status-warning {
+  background: rgba(230, 194, 122, 0.15);
+  border: 1px solid rgba(205, 164, 94, 0.4);
+  color: #ffd885;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 10px 14px;
+  border-radius: 12px;
+  margin-bottom: 18px;
+  line-height: 1.4;
+}
+
+.version-reload-btn {
+  background: linear-gradient(135deg, #e8c47d 0%, #cda45e 50%, #ad8035 100%);
+  color: #100f0d;
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  border: none;
+  padding: 11px 24px;
+  border-radius: 30px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 6px 20px rgba(205, 164, 94, 0.4);
+
+  &:hover {
+    background: linear-gradient(135deg, #f2d291 0%, #d8b16c 50%, #bd8e3f 100%);
+    box-shadow: 0 8px 25px rgba(205, 164, 94, 0.65);
+    transform: translateY(-2px);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+}
+
 .container {
   text-align: center;
 }

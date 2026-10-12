@@ -35,24 +35,50 @@
 
   <!--  above code is for popups -->
 
-  <div *ngIf="showVersionModal" class="modal">
+  <!-- Version Upgrade Modal Overlay -->
+  <div *ngIf="showVersionModal" class="version-update-overlay">
+    <div class="version-update-card">
+      <div class="version-update-glow"></div>
+      
+      <!-- Upgrade In Progress (reloadCount < 10) -->
+      <ng-container *ngIf="reloadCount < maxReloads">
+        <div class="version-icon-wrap">
+          <i class="fas fa-sync-alt fa-spin"></i>
+        </div>
 
+        <h3 class="version-title">Upgrading Cafe Kubera</h3>
+        <p class="version-desc">
+          Updating to the latest version for a faster and enhanced experience. (Attempt {{ reloadCount + 1 }} of {{ maxReloads }})
+        </p>
 
+        <div class="version-status-pill">
+          <span class="pulse-dot"></span> Downloading updates...
+        </div>
 
+        <button class="version-reload-btn" (click)="reloadMultipleTimes()">
+          <i class="fas fa-redo me-2"></i> Refresh Page Now
+        </button>
+      </ng-container>
 
-    <div class="modal-content" *ngIf="reloadCount>=1">
-      <div style="    background-color: #cda45e;
-          color: #1a1814;
-          padding: 15px;
-          border: 1px solid #f2dede;
-          border-radius: 4px;
-          align-items: center;
-          align-self:center;
-          z-index: 99999999;
-          width: fit-content;">
-        close the browser tab and Re-scan
-      </div>
+      <!-- Upgrade Failed (reloadCount >= 10) -->
+      <ng-container *ngIf="reloadCount >= maxReloads">
+        <div class="version-icon-wrap error-icon">
+          <i class="fas fa-exclamation-triangle"></i>
+        </div>
 
+        <h3 class="version-title error-title">Upgrade Failed</h3>
+        <p class="version-desc">
+          Unable to apply the latest site updates automatically after {{ maxReloads }} attempts.
+        </p>
+
+        <div class="version-status-warning-box">
+          <i class="fas fa-exclamation-circle me-1"></i> Please close the browser tab & re-scan the QR code to open the new site.
+        </div>
+
+        <button class="version-reload-btn" (click)="resetAndRetryReload()">
+          <i class="fas fa-redo me-2"></i> Try One More Time
+        </button>
+      </ng-container>
     </div>
   </div>
 

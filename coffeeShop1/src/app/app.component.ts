@@ -268,30 +268,36 @@ export class AppComponent implements OnInit, OnDestroy {
     this.showPopup = false;
   }
   showVersionModal: any = false
+  reloadCount = 0;
+  maxReloads = 10;
+
   checkVersion(api_version: any, recursiveStatus: any) {
     const isHealthRoute = window.location.pathname.includes('/health') || window.location.pathname.includes('/status');
     if (this.version === api_version || isHealthRoute) {
-      sessionStorage.setItem("reloadCount", "0")
-      sessionStorage.setItem("recursive", recursiveStatus)
-      //  console.log("latest version or health route");
-      this.showVersionModal = false
-
+      sessionStorage.setItem("reloadCount", "0");
+      sessionStorage.setItem("recursive", recursiveStatus);
+      this.showVersionModal = false;
     } else {
-      this.showVersionModal = true
-      // console.log("old version");
-      setTimeout(() => {
-        this.reloadMultipleTimes()
-
-      }, 100);
-
+      this.showVersionModal = true;
+      const count = parseInt(sessionStorage.getItem("reloadCount") || "0", 10);
+      this.reloadCount = count;
+      if (count < this.maxReloads) {
+        setTimeout(() => {
+          this.reloadMultipleTimes();
+        }, 1200);
+      }
     }
   }
 
 
 
-  reloadCount = 0;
-  maxReloads = 1;
   reloadMultipleTimes() {
+    const currentCount = parseInt(sessionStorage.getItem("reloadCount") || "0", 10);
+    if (currentCount >= this.maxReloads) {
+      this.reloadCount = currentCount;
+      return;
+    }
+    sessionStorage.setItem("reloadCount", (currentCount + 1).toString());
     if (this.swUpdate.isEnabled) {
       this.swUpdate.checkForUpdate().then((hasUpdate) => {
         if (hasUpdate) {
@@ -307,6 +313,12 @@ export class AppComponent implements OnInit, OnDestroy {
     } else {
       window.location.reload();
     }
+  }
+
+  resetAndRetryReload() {
+    sessionStorage.setItem("reloadCount", "0");
+    this.reloadCount = 0;
+    this.reloadMultipleTimes();
   }
 
 
