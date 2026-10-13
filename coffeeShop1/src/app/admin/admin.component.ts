@@ -22,7 +22,7 @@ import { AdminResponseData } from '../interfaces/admin-reponse-data';
 import { WebSocketService } from '../service/WebSocket.service';
 import { OcrService } from '../service/ocr.service';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { PAYMENT_TRIGGER_YOUR_ADMIN_SECRET, KUBERA_HEALTH_MASTER_OTP } from '../common/constanst';
+import { PAYMENT_TRIGGER_YOUR_ADMIN_SECRET, KUBERA_HEALTH_MASTER_OTP, ORDER_DELETE_PASSWORD } from '../common/constanst';
 export interface SystemLinkItem {
   title: string;
   path: string;
@@ -684,6 +684,8 @@ private async callTriggerN() {
   /* ================= ORDER ARCHIVE & QSTASH DELETION ================= */
   public isDeleteOrderModalOpen: boolean = false;
   public deleteOrderIdInput: string = '';
+  public deleteOrderPasswordInput: string = '';
+  public showDeleteOrderPassword: boolean = false;
   public activeModalAction: 'archive' | 'restore' = 'archive';
   public isArchiveProcessing: boolean = false;
   public archiveCurrentStep: string = '';
@@ -696,6 +698,8 @@ private async callTriggerN() {
     this.activeModalAction = action;
     this.isDeleteOrderModalOpen = true;
     this.deleteOrderIdInput = '';
+    this.deleteOrderPasswordInput = '';
+    this.showDeleteOrderPassword = false;
     this.archiveSuccessMsg = null;
     this.archiveErrorMsg = null;
     this.archiveResultData = null;
@@ -707,6 +711,8 @@ private async callTriggerN() {
   public closeDeleteOrderModal(): void {
     this.isDeleteOrderModalOpen = false;
     this.deleteOrderIdInput = '';
+    this.deleteOrderPasswordInput = '';
+    this.showDeleteOrderPassword = false;
     this.archiveSuccessMsg = null;
     this.archiveErrorMsg = null;
     this.archiveResultData = null;
@@ -717,6 +723,7 @@ private async callTriggerN() {
 
   public switchModalAction(action: 'archive' | 'restore'): void {
     this.activeModalAction = action;
+    this.deleteOrderPasswordInput = '';
     this.archiveSuccessMsg = null;
     this.archiveErrorMsg = null;
     this.archiveResultData = null;
@@ -737,6 +744,17 @@ private async callTriggerN() {
       return;
     }
 
+    const enteredPassword = (this.deleteOrderPasswordInput || '').toString().trim();
+    if (!enteredPassword) {
+      this.archiveErrorMsg = 'Please enter the authorization password.';
+      return;
+    }
+
+    if (enteredPassword !== ORDER_DELETE_PASSWORD) {
+      this.archiveErrorMsg = 'Incorrect authorization password! Access denied.';
+      return;
+    }
+
     this.archiveErrorMsg = null;
     this.archiveSuccessMsg = null;
     this.archiveResultData = null;
@@ -746,7 +764,7 @@ private async callTriggerN() {
     if (this.activeModalAction === 'archive') {
       this.archiveCurrentStep = 'Archiving order, order items, and payment details from active database...';
 
-      this.orderArchiveService.archiveOrderGroup(orderIdNum).subscribe({
+      this.orderArchiveService.archiveOrderGroup(orderIdNum, enteredPassword).subscribe({
         next: (archiveRes) => {
           this.archiveResultData = archiveRes;
 
@@ -767,6 +785,7 @@ private async callTriggerN() {
               this.qstashPublishInfo = qstashRes;
               this.archiveSuccessMsg = `Order #${orderIdNum} successfully archived! Deletion event published to QStash for Stock & Payment databases.`;
               this.deleteOrderIdInput = '';
+              this.deleteOrderPasswordInput = '';
             },
             error: (qstashErr) => {
               this.isArchiveProcessing = false;
@@ -774,6 +793,7 @@ private async callTriggerN() {
               console.error('QStash publishing failed:', qstashErr);
               this.archiveSuccessMsg = `Order #${orderIdNum} was archived in the main database. Note: QStash notification warning: ${qstashErr?.message || 'Check connection'}`;
               this.deleteOrderIdInput = '';
+              this.deleteOrderPasswordInput = '';
             }
           });
         },
@@ -785,27 +805,29 @@ private async callTriggerN() {
         }
       });
     } else {
-      // Restore flow
-      this.archiveCurrentStep = 'Restoring order, items, and payment details from archive...';
+      // Restore flow: restore from archive AND publish to existing create order QStash queue (datadump)
+      this.archiveCurrentStep = 'Restoring order from archive & publishing to QStash create order queue...';
 
-      this.orderArchiveService.restoreOrderGroup(orderIdNum).subscribe({
-        next: (restoreRes) => {
+      this.orderArchiveService.restoreOrderAndPublishToExistingQStash(orderIdNum, enteredPassword).subscribe({
+        next: (compositeRes) => {
           this.isArchiveProcessing = false;
           this.archiveCurrentStep = '';
-          this.archiveResultData = restoreRes;
+          this.archiveResultData = compositeRes.archiveData || compositeRes;
+          this.qstashPublishInfo = compositeRes.qstashData;
 
-          if (restoreRes.message && restoreRes.message.toLowerCase().includes('not found')) {
-            this.archiveErrorMsg = restoreRes.message || `Archived order #${orderIdNum} was not found in the archive table.`;
+          if (!compositeRes.success) {
+            this.archiveErrorMsg = compositeRes.message || `Archived order #${orderIdNum} was not found in the archive table.`;
           } else {
-            this.archiveSuccessMsg = `Order #${orderIdNum} successfully restored to active operations!`;
+            this.archiveSuccessMsg = `Order #${orderIdNum} successfully restored and re-published to QStash create order queue (Stock & Payment databases)!`;
             this.deleteOrderIdInput = '';
+            this.deleteOrderPasswordInput = '';
           }
         },
         error: (err) => {
           this.isArchiveProcessing = false;
           this.archiveCurrentStep = '';
-          console.error('Error restoring order group:', err);
-          this.archiveErrorMsg = err?.message || 'Failed to restore order. Please check network connection and try again.';
+          console.error('Error restoring order group & publishing to QStash:', err);
+          this.archiveErrorMsg = err?.message || 'Failed to restore order and publish to QStash. Please check network connection.';
         }
       });
     }

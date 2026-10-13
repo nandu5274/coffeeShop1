@@ -224,11 +224,11 @@
             <i class="bi" [class.bi-trash3-fill]="activeModalAction === 'archive'" [class.bi-arrow-counterclockwise]="activeModalAction === 'restore'"></i>
           </div>
           <div class="header-text">
-            <h3 class="modal-card-title">{{ activeModalAction === 'archive' ? 'Delete & Archive Order' : 'Restore Order from Archive' }}</h3>
+            <h3 class="modal-card-title">{{ activeModalAction === 'archive' ? 'Delete & Archive Order' : 'Restore Order' }}</h3>
             <p class="modal-card-subtitle">
               {{ activeModalAction === 'archive' 
-                 ? 'Removes order, items & payment records from active tables and publishes purge event to QStash to delete in Stock & Payment databases.' 
-                 : 'Restores previously archived order, order items, and payment transactions back to active operations.' }}
+                 ? 'Removes order and purges via QStash sync' 
+                 : 'Restores order and re-publishes via QStash' }}
             </p>
           </div>
           <button type="button" class="modal-close-icon-btn" (click)="closeDeleteOrderModal()" title="Close dialog">
@@ -254,26 +254,14 @@
           </button>
         </div>
 
-        <!-- Informational Alert Box -->
-        <div class="modal-info-banner" [class.restore]="activeModalAction === 'restore'">
-          <div class="banner-icon">
-            <i class="bi" [class.bi-exclamation-triangle-fill]="activeModalAction === 'archive'" [class.bi-info-circle-fill]="activeModalAction === 'restore'"></i>
-          </div>
-          <div class="banner-content">
-            <ng-container *ngIf="activeModalAction === 'archive'">
-              <strong>Database Archival & QStash Purge Pipeline:</strong>
-              <ul>
-                <li>Moves the Order ID, linked checkout orders, order items, and payment details from active tables into archive tables.</li>
-                <li>Publishes a message to Upstash QStash topic (<code>DeleteOrder</code>) to purge downstream Stock & Payment databases.</li>
-              </ul>
-            </ng-container>
-            <ng-container *ngIf="activeModalAction === 'restore'">
-              <strong>Database Restore Pipeline:</strong>
-              <ul>
-                <li>Restores the specified archived order, associated items, and payment details from archive tables back to active operations.</li>
-              </ul>
-            </ng-container>
-          </div>
+        <!-- Compact Notice Banner -->
+        <div class="modal-info-compact" [class.restore]="activeModalAction === 'restore'">
+          <i class="bi" [class.bi-exclamation-triangle-fill]="activeModalAction === 'archive'" [class.bi-info-circle-fill]="activeModalAction === 'restore'"></i>
+          <span>
+            {{ activeModalAction === 'archive' 
+               ? 'Purges order, items & payments; syncs Stock & Payment DBs.' 
+               : 'Restores archived data and syncs Stock & Payment DBs.' }}
+          </span>
         </div>
 
         <!-- Error Alert Banner -->
@@ -324,7 +312,32 @@
                 [disabled]="isArchiveProcessing"
                 autofocus />
             </div>
-            <span class="field-hint">Enter the numeric order ID. All items and payment records associated with this order will be processed.</span>
+          </div>
+
+          <div class="form-group">
+            <label for="deleteOrderPasswordInput" class="order-input-label">
+              PASSWORD <span class="required">*</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="bi bi-shield-lock-fill field-icon"></i>
+              <input 
+                [type]="showDeleteOrderPassword ? 'text' : 'password'" 
+                id="deleteOrderPasswordInput" 
+                name="deleteOrderPasswordInput" 
+                [(ngModel)]="deleteOrderPasswordInput" 
+                placeholder="Enter authorization password" 
+                autocomplete="current-password" 
+                class="order-number-input has-toggle"
+                [disabled]="isArchiveProcessing" />
+              <button 
+                type="button" 
+                class="password-toggle-btn" 
+                (click)="showDeleteOrderPassword = !showDeleteOrderPassword"
+                [title]="showDeleteOrderPassword ? 'Hide password' : 'Show password'"
+                tabindex="-1">
+                <i class="bi" [class.bi-eye-slash-fill]="showDeleteOrderPassword" [class.bi-eye-fill]="!showDeleteOrderPassword"></i>
+              </button>
+            </div>
           </div>
 
           <!-- Live Processing Indicator -->
@@ -350,10 +363,10 @@
               type="submit" 
               class="btn-modal-submit"
               [class.btn-restore]="activeModalAction === 'restore'"
-              [disabled]="isArchiveProcessing || !deleteOrderIdInput">
+              [disabled]="isArchiveProcessing || !deleteOrderIdInput || !deleteOrderPasswordInput">
               <span *ngIf="!isArchiveProcessing">
                 <i class="bi" [class.bi-trash3-fill]="activeModalAction === 'archive'" [class.bi-arrow-counterclockwise]="activeModalAction === 'restore'"></i>
-                {{ activeModalAction === 'archive' ? 'Delete & Publish to QStash' : 'Restore Order' }}
+                {{ activeModalAction === 'archive' ? 'Delete & Publish to QStash' : 'Restore & Publish to QStash' }}
               </span>
               <span *ngIf="isArchiveProcessing" class="btn-spinner-wrap">
                 <span class="btn-mini-spinner"></span>
