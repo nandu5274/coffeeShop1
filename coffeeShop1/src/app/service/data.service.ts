@@ -9,9 +9,9 @@ import { KUBERA_API, KUBERA_API_SIMPLE_MAIL, QSTASH_URL, QSTASH_TOKEN, QSTASH_DE
 export class DataService {
   private apiUrl = KUBERA_API;
   private simpleMailApiUrl = KUBERA_API_SIMPLE_MAIL;
- // private apiUrl = 'http://localhost:8080/email/sendPaidOrder';
+  // private apiUrl = 'http://localhost:8080/email/sendPaidOrder';
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient) { }
 
   getData(): Observable<any> {
     return this.http.get<any>(this.apiUrl);
