@@ -61,8 +61,8 @@
 
 
     
-    <div style="display: flex; justify-content: flex-end; padding: 0 20px 10px 20px;">
-      <button class="lock-admin-top-btn" (click)="lockAdminPage()" title="Lock Admin Portal" style="display: flex; align-items: center; gap: 6px; cursor: pointer; background: rgba(220, 53, 69, 0.18); border: 1px solid rgba(220, 53, 69, 0.5); color: #ff6b6b; border-radius: 20px; padding: 6px 16px; font-size: 13px; font-weight: 600; transition: all 0.2s ease;">
+    <div style="display: flex; justify-content: flex-end; align-items: center; padding: 0 20px 10px 20px;">
+      <button class="lock-admin-top-btn" (click)="lockAdminPage()" title="Lock Admin Portal">
         <i class="bi bi-lock-fill"></i> Lock Admin
       </button>
     </div>
@@ -78,16 +78,38 @@
 
 
     <div class="tab-content">
-      <div *ngIf="selectedTab === 'inventory'">
+      <div *ngIf="selectedTab === 'inventory'" class="inventory-tab-wrap">
 
-        <div class="buttons" style="margin: 0px; padding: 3px 9px 0px 16px;">
-          <button style=" background-color: #d49b3b; color: #11100e;"  (click)="approveLogin()" >approve login</button>
-               <button style=" background-color: #d49b3b; color: #11100e;"  (click)="trigger('n')" >tk </button>
-                 <button style=" background-color: #d49b3b; color: #11100e;"  (click)="trigger('y')" >ty</button>
-          <button style=" background-color: #d49b3b; color: #11100e;"  (click) = "revokeLogin()" >revoke login</button>
-         
+        <div class="inventory-toolbar-card">
+          <div class="toolbar-group">
+            <button type="button" class="inv-btn btn-approve" (click)="approveLogin()" title="Approve Staff Login Permissions">
+              <i class="bi bi-shield-check"></i>
+              <span>Approve Login</span>
+            </button>
+            <button type="button" class="inv-btn btn-revoke" (click)="revokeLogin()" title="Revoke Staff Login Permissions">
+              <i class="bi bi-shield-x"></i>
+              <span>Revoke Login</span>
+            </button>
+          </div>
+
+          <div class="toolbar-group">
+            <button type="button" class="inv-btn btn-trigger" (click)="trigger('n')" title="Trigger KOT N (tk)">
+              <i class="bi bi-bell-slash"></i>
+              <span>tk</span>
+            </button>
+            <button type="button" class="inv-btn btn-trigger" (click)="trigger('y')" title="Trigger KOT Y (ty)">
+              <i class="bi bi-bell"></i>
+              <span>ty</span>
+            </button>
+          </div>
+
+          <div class="toolbar-group">
+            <button type="button" class="inv-btn btn-delete-order" (click)="openDeleteOrderModal('archive')" title="Delete & Archive Order">
+              <i class="bi bi-trash3-fill"></i>
+              <span>Delete Order</span>
+            </button>
+          </div>
         </div>
-
 
       </div>
 
@@ -192,8 +214,157 @@
 
     </div>
 
+    <!-- Delete / Archive Order Modal Dialog -->
+    <div class="archive-order-modal-overlay" *ngIf="isDeleteOrderModalOpen" (click)="closeDeleteOrderModal()">
+      <div class="archive-order-modal-card glass-card" (click)="$event.stopPropagation()">
+        
+        <!-- Modal Header -->
+        <div class="modal-card-header">
+          <div class="header-badge" [class.restore-mode]="activeModalAction === 'restore'">
+            <i class="bi" [class.bi-trash3-fill]="activeModalAction === 'archive'" [class.bi-arrow-counterclockwise]="activeModalAction === 'restore'"></i>
+          </div>
+          <div class="header-text">
+            <h3 class="modal-card-title">{{ activeModalAction === 'archive' ? 'Delete & Archive Order' : 'Restore Order from Archive' }}</h3>
+            <p class="modal-card-subtitle">
+              {{ activeModalAction === 'archive' 
+                 ? 'Removes order, items & payment records from active tables and publishes purge event to QStash to delete in Stock & Payment databases.' 
+                 : 'Restores previously archived order, order items, and payment transactions back to active operations.' }}
+            </p>
+          </div>
+          <button type="button" class="modal-close-icon-btn" (click)="closeDeleteOrderModal()" title="Close dialog">
+            <i class="bi bi-x-lg"></i>
+          </button>
+        </div>
 
+        <!-- Action Switcher Tabs (Archive vs Restore) -->
+        <div class="modal-action-tabs">
+          <button 
+            type="button" 
+            class="action-tab-btn" 
+            [class.active]="activeModalAction === 'archive'"
+            (click)="switchModalAction('archive')">
+            <i class="bi bi-trash3-fill me-1"></i> Delete & Archive
+          </button>
+          <button 
+            type="button" 
+            class="action-tab-btn" 
+            [class.active]="activeModalAction === 'restore'"
+            (click)="switchModalAction('restore')">
+            <i class="bi bi-arrow-counterclockwise me-1"></i> Restore Order
+          </button>
+        </div>
 
+        <!-- Informational Alert Box -->
+        <div class="modal-info-banner" [class.restore]="activeModalAction === 'restore'">
+          <div class="banner-icon">
+            <i class="bi" [class.bi-exclamation-triangle-fill]="activeModalAction === 'archive'" [class.bi-info-circle-fill]="activeModalAction === 'restore'"></i>
+          </div>
+          <div class="banner-content">
+            <ng-container *ngIf="activeModalAction === 'archive'">
+              <strong>Database Archival & QStash Purge Pipeline:</strong>
+              <ul>
+                <li>Moves the Order ID, linked checkout orders, order items, and payment details from active tables into archive tables.</li>
+                <li>Publishes a message to Upstash QStash topic (<code>DeleteOrder</code>) to purge downstream Stock & Payment databases.</li>
+              </ul>
+            </ng-container>
+            <ng-container *ngIf="activeModalAction === 'restore'">
+              <strong>Database Restore Pipeline:</strong>
+              <ul>
+                <li>Restores the specified archived order, associated items, and payment details from archive tables back to active operations.</li>
+              </ul>
+            </ng-container>
+          </div>
+        </div>
+
+        <!-- Error Alert Banner -->
+        <div class="modal-alert-box error" *ngIf="archiveErrorMsg">
+          <i class="bi bi-x-circle-fill me-2"></i>
+          <span>{{ archiveErrorMsg }}</span>
+        </div>
+
+        <!-- Success Alert Banner with Execution Details -->
+        <div class="modal-alert-box success" *ngIf="archiveSuccessMsg">
+          <div class="success-top-line">
+            <i class="bi bi-check-circle-fill me-2"></i>
+            <span>{{ archiveSuccessMsg }}</span>
+          </div>
+          
+          <div class="result-details-grid" *ngIf="archiveResultData">
+            <div class="result-item" *ngIf="archiveResultData.order_ids">
+              <span class="label">Archived Orders:</span>
+              <span class="value font-mono">{{ archiveResultData.order_ids }}</span>
+            </div>
+            <div class="result-item" *ngIf="archiveResultData.check_out_id">
+              <span class="label">Checkout ID:</span>
+              <span class="value font-mono">{{ archiveResultData.check_out_id }}</span>
+            </div>
+            <div class="result-item" *ngIf="qstashPublishInfo">
+              <span class="label">QStash Queue:</span>
+              <span class="value badge-published"><i class="bi bi-check2 me-1"></i>Published to Stock & Payment DBs</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Order Input Form -->
+        <form (submit)="executeOrderAction(); $event.preventDefault()" class="modal-order-form">
+          <div class="form-group">
+            <label for="deleteOrderIdInput" class="order-input-label">
+              ORDER ID <span class="required">*</span>
+            </label>
+            <div class="input-with-icon">
+              <i class="bi bi-hash field-icon"></i>
+              <input 
+                type="number" 
+                id="deleteOrderIdInput" 
+                name="deleteOrderIdInput" 
+                [(ngModel)]="deleteOrderIdInput" 
+                placeholder="Enter Order ID (e.g. 78107)" 
+                autocomplete="off" 
+                class="order-number-input"
+                [disabled]="isArchiveProcessing"
+                autofocus />
+            </div>
+            <span class="field-hint">Enter the numeric order ID. All items and payment records associated with this order will be processed.</span>
+          </div>
+
+          <!-- Live Processing Indicator -->
+          <div class="modal-processing-indicator" *ngIf="isArchiveProcessing">
+            <div class="processing-spinner"></div>
+            <div class="processing-text">
+              <div class="step-label">Processing Request</div>
+              <div class="step-details">{{ archiveCurrentStep }}</div>
+            </div>
+          </div>
+
+          <!-- Action Buttons Footer -->
+          <div class="modal-actions-footer">
+            <button 
+              type="button" 
+              class="btn-modal-cancel" 
+              (click)="closeDeleteOrderModal()"
+              [disabled]="isArchiveProcessing">
+              Cancel
+            </button>
+
+            <button 
+              type="submit" 
+              class="btn-modal-submit"
+              [class.btn-restore]="activeModalAction === 'restore'"
+              [disabled]="isArchiveProcessing || !deleteOrderIdInput">
+              <span *ngIf="!isArchiveProcessing">
+                <i class="bi" [class.bi-trash3-fill]="activeModalAction === 'archive'" [class.bi-arrow-counterclockwise]="activeModalAction === 'restore'"></i>
+                {{ activeModalAction === 'archive' ? 'Delete & Publish to QStash' : 'Restore Order' }}
+              </span>
+              <span *ngIf="isArchiveProcessing" class="btn-spinner-wrap">
+                <span class="btn-mini-spinner"></span>
+                Processing...
+              </span>
+            </button>
+          </div>
+        </form>
+
+      </div>
+    </div>
 
   </section>
 

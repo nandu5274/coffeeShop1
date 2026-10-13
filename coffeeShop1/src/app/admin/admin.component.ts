@@ -5,6 +5,7 @@ import { catchError, timeout } from 'rxjs/operators';
 import { DropboxService } from '../service/dropbox.service';
 import { SharedService } from '../service/shared-service';
 import { HasuraApiService } from '../service/hasura.api.service';
+import { OrderArchiveService } from '../service/order-archive.service';
 import {
   ColDef,
   ColGroupDef,
@@ -277,8 +278,16 @@ export class AdminComponent implements OnInit {
       }, 2500);
     });
   }
-  constructor( private datePipe: DatePipe, private dropboxService: DropboxService,private http: HttpClient,
-    private sharedService: SharedService, private dataService: HasuraApiService, private webSocketService: WebSocketService,private ocrService: OcrService) {}
+  constructor(
+    private datePipe: DatePipe,
+    private dropboxService: DropboxService,
+    private http: HttpClient,
+    private sharedService: SharedService,
+    private dataService: HasuraApiService,
+    private webSocketService: WebSocketService,
+    private ocrService: OcrService,
+    private orderArchiveService: OrderArchiveService
+  ) {}
 
   ngOnInit(): void {
     const sessionAuth = sessionStorage.getItem('admin_authenticated');
@@ -671,6 +680,136 @@ private async callTriggerN() {
     console.error('trigger_n failed', error);
   }
 }
+
+  /* ================= ORDER ARCHIVE & QSTASH DELETION ================= */
+  public isDeleteOrderModalOpen: boolean = false;
+  public deleteOrderIdInput: string = '';
+  public activeModalAction: 'archive' | 'restore' = 'archive';
+  public isArchiveProcessing: boolean = false;
+  public archiveCurrentStep: string = '';
+  public archiveSuccessMsg: string | null = null;
+  public archiveErrorMsg: string | null = null;
+  public archiveResultData: any = null;
+  public qstashPublishInfo: any = null;
+
+  public openDeleteOrderModal(action: 'archive' | 'restore' = 'archive'): void {
+    this.activeModalAction = action;
+    this.isDeleteOrderModalOpen = true;
+    this.deleteOrderIdInput = '';
+    this.archiveSuccessMsg = null;
+    this.archiveErrorMsg = null;
+    this.archiveResultData = null;
+    this.qstashPublishInfo = null;
+    this.archiveCurrentStep = '';
+    this.isArchiveProcessing = false;
+  }
+
+  public closeDeleteOrderModal(): void {
+    this.isDeleteOrderModalOpen = false;
+    this.deleteOrderIdInput = '';
+    this.archiveSuccessMsg = null;
+    this.archiveErrorMsg = null;
+    this.archiveResultData = null;
+    this.qstashPublishInfo = null;
+    this.archiveCurrentStep = '';
+    this.isArchiveProcessing = false;
+  }
+
+  public switchModalAction(action: 'archive' | 'restore'): void {
+    this.activeModalAction = action;
+    this.archiveSuccessMsg = null;
+    this.archiveErrorMsg = null;
+    this.archiveResultData = null;
+    this.qstashPublishInfo = null;
+    this.archiveCurrentStep = '';
+  }
+
+  public executeOrderAction(): void {
+    const rawInput = (this.deleteOrderIdInput || '').toString().trim();
+    if (!rawInput) {
+      this.archiveErrorMsg = 'Please enter a valid Order ID.';
+      return;
+    }
+
+    const orderIdNum = Number(rawInput);
+    if (isNaN(orderIdNum) || orderIdNum <= 0) {
+      this.archiveErrorMsg = 'Order ID must be a positive number.';
+      return;
+    }
+
+    this.archiveErrorMsg = null;
+    this.archiveSuccessMsg = null;
+    this.archiveResultData = null;
+    this.qstashPublishInfo = null;
+    this.isArchiveProcessing = true;
+
+    if (this.activeModalAction === 'archive') {
+      this.archiveCurrentStep = 'Archiving order, order items, and payment details from active database...';
+
+      this.orderArchiveService.archiveOrderGroup(orderIdNum).subscribe({
+        next: (archiveRes) => {
+          this.archiveResultData = archiveRes;
+
+          if (archiveRes.message && archiveRes.message.toLowerCase().includes('not found')) {
+            this.isArchiveProcessing = false;
+            this.archiveCurrentStep = '';
+            this.archiveErrorMsg = archiveRes.message || `Order ID #${orderIdNum} was not found in active orders.`;
+            return;
+          }
+
+          // Step 2: Publish to QStash DeleteOrder topic to sync downstream stock & payment databases
+          this.archiveCurrentStep = 'Publishing purge message to QStash (syncing Stock & Payment databases)...';
+
+          this.orderArchiveService.publishDeleteToQStash(orderIdNum).subscribe({
+            next: (qstashRes) => {
+              this.isArchiveProcessing = false;
+              this.archiveCurrentStep = '';
+              this.qstashPublishInfo = qstashRes;
+              this.archiveSuccessMsg = `Order #${orderIdNum} successfully archived! Deletion event published to QStash for Stock & Payment databases.`;
+              this.deleteOrderIdInput = '';
+            },
+            error: (qstashErr) => {
+              this.isArchiveProcessing = false;
+              this.archiveCurrentStep = '';
+              console.error('QStash publishing failed:', qstashErr);
+              this.archiveSuccessMsg = `Order #${orderIdNum} was archived in the main database. Note: QStash notification warning: ${qstashErr?.message || 'Check connection'}`;
+              this.deleteOrderIdInput = '';
+            }
+          });
+        },
+        error: (err) => {
+          this.isArchiveProcessing = false;
+          this.archiveCurrentStep = '';
+          console.error('Error archiving order group:', err);
+          this.archiveErrorMsg = err?.message || 'Failed to archive order. Please check network connection and try again.';
+        }
+      });
+    } else {
+      // Restore flow
+      this.archiveCurrentStep = 'Restoring order, items, and payment details from archive...';
+
+      this.orderArchiveService.restoreOrderGroup(orderIdNum).subscribe({
+        next: (restoreRes) => {
+          this.isArchiveProcessing = false;
+          this.archiveCurrentStep = '';
+          this.archiveResultData = restoreRes;
+
+          if (restoreRes.message && restoreRes.message.toLowerCase().includes('not found')) {
+            this.archiveErrorMsg = restoreRes.message || `Archived order #${orderIdNum} was not found in the archive table.`;
+          } else {
+            this.archiveSuccessMsg = `Order #${orderIdNum} successfully restored to active operations!`;
+            this.deleteOrderIdInput = '';
+          }
+        },
+        error: (err) => {
+          this.isArchiveProcessing = false;
+          this.archiveCurrentStep = '';
+          console.error('Error restoring order group:', err);
+          this.archiveErrorMsg = err?.message || 'Failed to restore order. Please check network connection and try again.';
+        }
+      });
+    }
+  }
 }
 
 

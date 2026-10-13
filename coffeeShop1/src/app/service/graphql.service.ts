@@ -824,4 +824,44 @@ query get_payment_mode_summary {
     });
   }
 
+  archiveOrderGroup(orderId: number | string): Observable<any> {
+    const mutation = gql`
+      mutation ArchiveOrderGroup($orderId: bigint!) {
+        kubera_archive_order_group(args: { input_order_id: $orderId }) {
+          message
+          check_out_id
+          order_ids
+        }
+      }
+    `;
+
+    return this.apollo.mutate({
+      mutation,
+      variables: {
+        orderId: Number(orderId)
+      },
+      context: HASURA_CONTEXT
+    });
+  }
+
+  restoreOrderGroup(orderId: number | string): Observable<any> {
+    const mutation = gql`
+      mutation RestoreOrderGroup($orderId: bigint!) {
+        kubera_restore_order_group(args: { input_order_id: $orderId }) {
+          message
+          check_out_id
+          order_ids
+        }
+      }
+    `;
+
+    return this.apollo.mutate({
+      mutation,
+      variables: {
+        orderId: Number(orderId)
+      },
+      context: HASURA_CONTEXT
+    });
+  }
+
 }
