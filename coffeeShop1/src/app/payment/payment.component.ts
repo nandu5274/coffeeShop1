@@ -21,6 +21,19 @@ import { CustomerService } from '../service/customer.service';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { MailService } from '../service/mail.service';
+
+export interface OrderDifferenceRecord {
+  orderId: string;
+  paidAmount: number;
+  actualAmount: number;
+  difference: number;
+  paymentMode: string;
+  billNo?: string;
+  time?: string;
+  tableNo?: string;
+  tablePlace?: string;
+}
+
 @Component({
   selector: 'app-payment',
   templateUrl: './payment.component.html',
@@ -554,7 +567,12 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
 
   paidFiles: any[] = [];
   paidOrderList: PaidFileOrderDto[] = [];
-  saleDate: any
+  saleDate: any;
+  dailyPaymentsList: any[] = [];
+  isDifferencePopupOpen: boolean = false;
+  differenceSearchQuery: string = '';
+  differenceFilterTab: 'discrepancy' | 'all' = 'discrepancy';
+
   async getPaidOrders() {
     if (this.isSyncingPaid) return;
     this.isSyncingPaid = true;
@@ -562,6 +580,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
 
     if (this.lastFetchedDate !== this.selectedDateFilter) {
       this.paidOrderList = [];
+      this.dailyPaymentsList = [];
       this.resetSaleTotals();
       this.lastFetchedDate = this.selectedDateFilter;
     }
@@ -602,6 +621,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
 
       this.graphqlService.getPaymentsByDate(formattedDate).subscribe((paymentRes: any) => {
         const payments = paymentRes.data.kubera_payment_details;
+        this.dailyPaymentsList = payments || [];
         if (!payments || payments.length === 0) {
           this.showPaidSpinner = false;
           this.saleDate = displayDate;
@@ -855,6 +875,103 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
   closeItemsSummaryPopup() {
     this.showItemsSummaryPopup = false;
     this.stopRealTimeSummaryPolling();
+  }
+
+  /* ================= ORDER DIFFERENCE POPUP ================= */
+  openDifferenceModal(): void {
+    this.differenceSearchQuery = '';
+    const diffOrders = this.getDifferenceOrdersList();
+    const hasDiscrepancy = diffOrders.some(item => Math.abs(item.difference) > 0.01);
+    this.differenceFilterTab = hasDiscrepancy ? 'discrepancy' : 'all';
+    this.isDifferencePopupOpen = true;
+  }
+
+  closeDifferenceModal(): void {
+    this.isDifferencePopupOpen = false;
+    this.differenceSearchQuery = '';
+  }
+
+  getDifferenceOrdersList(): OrderDifferenceRecord[] {
+    if (this.dailyPaymentsList && this.dailyPaymentsList.length > 0) {
+      const orderMetadataMap = new Map<string, any>();
+      (this.paidOrderList || []).forEach((item: any) => {
+        if (item.order && item.order[0]) {
+          const ord = item.order[0];
+          const idStr = (ord.id || '').toString();
+          orderMetadataMap.set(idStr, ord);
+        }
+      });
+
+      return this.dailyPaymentsList.map((p: any) => {
+        const paid = parseFloat(p.paid_amount || '0') || 0;
+        const actual = parseFloat(p.actual_amount || '0') || 0;
+        const diff = Number((actual - paid).toFixed(2));
+        const orderIdStr = (p.order_id || 'N/A').toString();
+        const meta = orderMetadataMap.get(orderIdStr);
+
+        return {
+          orderId: orderIdStr,
+          paidAmount: paid,
+          actualAmount: actual,
+          difference: diff,
+          paymentMode: p.payment_mode || 'N/A',
+          billNo: p.bill_no || '',
+          time: p.created_time || p.created_at || '',
+          tableNo: meta?.table_no ? String(meta.table_no) : '',
+          tablePlace: meta?.table_place || ''
+        };
+      });
+    }
+
+    if (this.paidOrderList && this.paidOrderList.length > 0) {
+      return this.paidOrderList.map((item: any) => {
+        const orderIdStr = this.getCardIdsString(item.order) || (item.order?.[0]?.id ? String(item.order[0].id) : 'N/A');
+        const paid = parseFloat(item.paidDetails?.[0]?.paid_amount || '0') || 0;
+        const actual = parseFloat(item.paidDetails?.[0]?.actual_amount || '0') || 0;
+        const diff = Number((actual - paid).toFixed(2));
+
+        return {
+          orderId: orderIdStr,
+          paidAmount: paid,
+          actualAmount: actual,
+          difference: diff,
+          paymentMode: item.paidDetails?.[0]?.mode || 'N/A',
+          time: item.paidDetails?.[0]?.period || '',
+          tableNo: item.order?.[0]?.table_no ? String(item.order[0].table_no) : '',
+          tablePlace: item.order?.[0]?.table_place || ''
+        };
+      });
+    }
+
+    return [];
+  }
+
+  get filteredDifferenceOrders(): OrderDifferenceRecord[] {
+    let list = this.getDifferenceOrdersList();
+
+    if (this.differenceFilterTab === 'discrepancy') {
+      list = list.filter(item => Math.abs(item.difference) > 0.01);
+    }
+
+    const query = (this.differenceSearchQuery || '').trim().toLowerCase();
+    if (query) {
+      list = list.filter(item => 
+        item.orderId.toLowerCase().includes(query) ||
+        (item.paymentMode && item.paymentMode.toLowerCase().includes(query)) ||
+        (item.tableNo && item.tableNo.toLowerCase().includes(query)) ||
+        (item.billNo && item.billNo.toLowerCase().includes(query))
+      );
+    }
+
+    return list;
+  }
+
+  get discrepancyOrdersCount(): number {
+    return this.getDifferenceOrdersList().filter(item => Math.abs(item.difference) > 0.01).length;
+  }
+
+  get allDifferenceOrdersCount(): number {
+    return this.getDifferenceOrdersList().length;
   }
 
   filterSummaryItems() {

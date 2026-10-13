@@ -296,10 +296,16 @@
                 </div>
 
                 <!-- Card: Difference -->
-                <div class="metric-card diff-card" [class.discrepancy]="(TotalActualAmount - TotalPaidAmount) !== 0">
+                <div 
+                  class="metric-card diff-card" 
+                  [class.discrepancy]="(TotalActualAmount - TotalPaidAmount) !== 0"
+                  (click)="openDifferenceModal()"
+                  role="button"
+                  tabindex="0"
+                  title="Click to view order breakdown & differences">
                   <div class="metric-icon">⚖️</div>
                   <div class="metric-details">
-                    <span class="metric-label">Difference</span>
+                    <span class="metric-label">Difference <i class="bi bi-box-arrow-up-right ms-1" style="font-size: 0.7rem; opacity: 0.7;"></i></span>
                     <span class="metric-value">₹{{TotalActualAmount - TotalPaidAmount | number:'1.2-2'}}</span>
                   </div>
                 </div>
@@ -463,6 +469,165 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Order Difference Breakdown Popup -->
+  <div class="popup-overlay diff-modal-overlay" *ngIf="isDifferencePopupOpen" (click)="closeDifferenceModal()">
+    <div class="popup-content diff-popup-card" (click)="$event.stopPropagation()">
+      
+      <!-- Header -->
+      <div class="diff-popup-header">
+        <div class="header-left">
+          <div class="diff-icon-badge">⚖️</div>
+          <div>
+            <h3 class="popup-title">Order Difference Breakdown</h3>
+            <span class="popup-subtitle">Date: {{saleDate || selectedDateFilter || 'Today'}}</span>
+          </div>
+        </div>
+        <button type="button" class="close-btn-round" (click)="closeDifferenceModal()" title="Close dialog">✕</button>
+      </div>
+
+      <!-- Quick Metrics Ribbon -->
+      <div class="diff-summary-ribbon">
+        <div class="ribbon-card actual">
+          <span class="ribbon-label">Actual Amount</span>
+          <span class="ribbon-val">₹{{TotalActualAmount | number:'1.2-2'}}</span>
+        </div>
+        <div class="ribbon-card paid">
+          <span class="ribbon-label">Paid Amount</span>
+          <span class="ribbon-val">₹{{TotalPaidAmount | number:'1.2-2'}}</span>
+        </div>
+        <div class="ribbon-card net-diff" [class.discrepant]="(TotalActualAmount - TotalPaidAmount) !== 0">
+          <span class="ribbon-label">Net Difference</span>
+          <span class="ribbon-val">₹{{TotalActualAmount - TotalPaidAmount | number:'1.2-2'}}</span>
+        </div>
+      </div>
+
+      <!-- Filter Controls & Search -->
+      <div class="diff-controls-bar">
+        <div class="diff-tab-group">
+          <button 
+            type="button" 
+            class="diff-tab-btn" 
+            [class.active]="differenceFilterTab === 'discrepancy'"
+            (click)="differenceFilterTab = 'discrepancy'">
+            <span>Discrepancies</span>
+            <span class="tab-count-badge" [class.alert]="discrepancyOrdersCount > 0">{{discrepancyOrdersCount}}</span>
+          </button>
+          <button 
+            type="button" 
+            class="diff-tab-btn" 
+            [class.active]="differenceFilterTab === 'all'"
+            (click)="differenceFilterTab = 'all'">
+            <span>All Orders</span>
+            <span class="tab-count-badge">{{allDifferenceOrdersCount}}</span>
+          </button>
+        </div>
+
+        <div class="diff-search-wrap">
+          <i class="bi bi-search search-icon"></i>
+          <input 
+            type="text" 
+            [(ngModel)]="differenceSearchQuery" 
+            placeholder="Search Order ID..." 
+            class="diff-search-input" />
+          <button 
+            *ngIf="differenceSearchQuery" 
+            type="button" 
+            class="diff-search-clear" 
+            (click)="differenceSearchQuery = ''">✕</button>
+        </div>
+      </div>
+
+      <!-- Orders List Table / Scroll Area -->
+      <div class="diff-table-container">
+        <div class="diff-table-header">
+          <div class="col-order">ORDER ID</div>
+          <div class="col-amount text-end">PAID AMOUNT</div>
+          <div class="col-amount text-end">ACTUAL AMOUNT</div>
+          <div class="col-diff text-end">DIFFERENCE</div>
+          <div class="col-mode text-center">MODE</div>
+        </div>
+
+        <div class="diff-table-body">
+          <div 
+            class="diff-table-row" 
+            [class.has-diff]="item.difference !== 0"
+            *ngFor="let item of filteredDifferenceOrders">
+            
+            <div class="col-order">
+              <span class="order-id-badge">#{{item.orderId}}</span>
+              <span class="order-meta-info" *ngIf="item.tableNo">T-{{item.tableNo}}</span>
+            </div>
+
+            <div class="col-amount text-end">
+              <span class="amount-val paid-color">₹{{item.paidAmount | number:'1.2-2'}}</span>
+            </div>
+
+            <div class="col-amount text-end">
+              <span class="amount-val actual-color">₹{{item.actualAmount | number:'1.2-2'}}</span>
+            </div>
+
+            <div class="col-diff text-end">
+              <span 
+                class="diff-badge" 
+                [ngClass]="{
+                  'diff-match': item.difference === 0,
+                  'diff-under': item.difference > 0,
+                  'diff-over': item.difference < 0
+                }">
+                <ng-container *ngIf="item.difference === 0">✓ Match</ng-container>
+                <ng-container *ngIf="item.difference > 0">+₹{{item.difference | number:'1.2-2'}}</ng-container>
+                <ng-container *ngIf="item.difference < 0">-₹{{(-item.difference) | number:'1.2-2'}}</ng-container>
+              </span>
+            </div>
+
+            <div class="col-mode text-center">
+              <span class="mode-tag" [ngClass]="item.paymentMode.toLowerCase()">
+                {{item.paymentMode || 'N/A'}}
+              </span>
+            </div>
+
+          </div>
+
+          <!-- Empty Discrepancy State -->
+          <div class="diff-empty-state" *ngIf="filteredDifferenceOrders.length === 0 && differenceFilterTab === 'discrepancy' && !differenceSearchQuery">
+            <div class="empty-icon-wrap">✓</div>
+            <h4>No Discrepancies Found!</h4>
+            <p>All recorded orders have matching Paid and Actual amounts.</p>
+            <button type="button" class="btn-view-all-orders" (click)="differenceFilterTab = 'all'">
+              View All Orders ({{allDifferenceOrdersCount}})
+            </button>
+          </div>
+
+          <!-- Empty Search State -->
+          <div class="diff-empty-state" *ngIf="filteredDifferenceOrders.length === 0 && differenceSearchQuery">
+            <div class="empty-icon-wrap">🔍</div>
+            <h4>No Orders Found</h4>
+            <p>No orders match "{{differenceSearchQuery}}"</p>
+          </div>
+
+          <!-- Completely Empty State (No orders at all) -->
+          <div class="diff-empty-state" *ngIf="filteredDifferenceOrders.length === 0 && !differenceSearchQuery && differenceFilterTab === 'all'">
+            <div class="empty-icon-wrap">📦</div>
+            <h4>No Orders Available</h4>
+            <p>No payment records found for the selected date.</p>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Footer Info -->
+      <div class="diff-popup-footer">
+        <span class="footer-count">
+          Showing <strong>{{filteredDifferenceOrders.length}}</strong> of <strong>{{getDifferenceOrdersList().length}}</strong> orders
+        </span>
+        <button type="button" class="btn-diff-close" (click)="closeDifferenceModal()">
+          Close
+        </button>
+      </div>
+
     </div>
   </div>
 </div>
