@@ -453,10 +453,16 @@ export class CaptainPageComponent implements AfterViewInit {
     }
     this.isSyncingActiveOrders = true;
 
-    // Get today's start date
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const startDate = today.toISOString();
+    // Calculate operational shift start date:
+    // Restaurant is open till 1:00 AM (shift extends past midnight until 05:00 AM).
+    // If the current time is past midnight (hour < 5), include active orders starting from yesterday 00:00:00.
+    const now = new Date();
+    const shiftStart = new Date(now);
+    if (now.getHours() < 5) {
+      shiftStart.setDate(shiftStart.getDate() - 1);
+    }
+    shiftStart.setHours(0, 0, 0, 0);
+    const startDate = shiftStart.toISOString();
 
     const currentTab = this.selectedTab;
     const targetStatuses = currentTab === 'waiting_order'
@@ -1588,13 +1594,9 @@ export class CaptainPageComponent implements AfterViewInit {
 
   goToStockPortal(): void {
     if (this.employee_name) {
-      const sessionPayload = {
-        user_name: this.employee_name,
-        login_time: new Date().toISOString()
-      };
-      sessionStorage.setItem('stock_user', btoa(JSON.stringify(sessionPayload)));
       localStorage.setItem('kubera_staff_name', this.employee_name);
     }
+    sessionStorage.removeItem('stock_user');
     this.router.navigate(['/stock']);
   }
   loginCap() {

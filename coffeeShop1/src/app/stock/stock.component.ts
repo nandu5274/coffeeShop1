@@ -93,29 +93,23 @@ export class StockComponent implements OnInit {
   // Authentication Methods (Waiter / Captain Login & Admin 4848 Bypass)
   // --------------------------------------------------------------------------
   checkExistingLogin(): void {
-    // 1. Check stock session
-    const stockSession = sessionStorage.getItem('stock_user');
-    if (stockSession) {
-      try {
-        const userObj = JSON.parse(atob(stockSession));
-        if (userObj && userObj.user_name) {
-          this.currentStaffName = userObj.user_name;
-          this.loggedIn = true;
-          this.loadAllData();
-          return;
-        }
-      } catch (e) {
-        sessionStorage.removeItem('stock_user');
-      }
+    // Always require password on page refresh / load
+    this.loggedIn = false;
+    this.loginPassword = '';
+    sessionStorage.removeItem('stock_user');
+
+    // Pre-fill username if available from previous login or captain session for convenience
+    const savedStaff = localStorage.getItem('kubera_staff_name');
+    if (savedStaff) {
+      this.loginUsername = savedStaff;
+      return;
     }
 
-    // 2. Check captain session if already logged into Cap
     const capSession = localStorage.getItem('cap_user');
     if (capSession) {
       try {
         const capObj = JSON.parse(atob(capSession));
         if (capObj && capObj.user_name) {
-          // Pre-fill username for convenience
           this.loginUsername = capObj.user_name;
         }
       } catch (e) {}

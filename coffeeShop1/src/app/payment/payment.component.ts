@@ -144,11 +144,30 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
     this.stopRealTimeSummaryPolling();
   }
   getTodayDateString(): string {
-    const today = new Date();
+    const now = new Date();
+    const istTimeStr = now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' });
+    const today = new Date(istTimeStr);
+    if (today.getHours() < 5) {
+      // Restaurant operates till 1:00 AM (shift extends past midnight until 05:00 AM)
+      today.setDate(today.getDate() - 1);
+    }
     const yyyy = today.getFullYear();
     const mm = String(today.getMonth() + 1).padStart(2, '0');
     const dd = String(today.getDate()).padStart(2, '0');
     return `${yyyy}-${mm}-${dd}`;
+  }
+
+  getShiftStartIsoString(): string {
+    const now = new Date();
+    const istTimeStr = now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' });
+    const shiftStart = new Date(istTimeStr);
+    if (shiftStart.getHours() < 5) {
+      // Restaurant is open till 1:00 AM (service continues past midnight).
+      // Active checkout orders from yesterday evening must remain visible.
+      shiftStart.setDate(shiftStart.getDate() - 1);
+    }
+    shiftStart.setHours(0, 0, 0, 0);
+    return shiftStart.toISOString();
   }
   removeSubstring(str: string, substring: string): string {
     return str.replace(substring, '');
@@ -401,9 +420,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
     if (USE_DATABASE) {
       this.isSyncingCheckout = true;
 
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const startDate = today.toISOString();
+      const startDate = this.getShiftStartIsoString();
 
       this.graphqlService.getActiveOrdersBasic('checkout', startDate).subscribe(
         (result: any) => {
@@ -626,7 +643,23 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
         displayDate = `${parts[1]}-${parts[0]}-${parts[2]}`; // DD-MM-YYYY
       }
 
-      this.graphqlService.getPaymentsByDate(formattedDate).subscribe((paymentRes: any) => {
+      // If viewing the active operational shift and current time is post-midnight (hour < 5),
+      // query payments across both the shift date (e.g. 10-15-2026) and today's calendar date (10-16-2026)
+      let queryDateFilter: string | string[] = formattedDate;
+      const now = new Date();
+      const istTimeStr = now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' });
+      const istNow = new Date(istTimeStr);
+      if (this.selectedDateFilter === this.getTodayDateString() && istNow.getHours() < 5) {
+        const calMm = String(istNow.getMonth() + 1).padStart(2, '0');
+        const calDd = String(istNow.getDate()).padStart(2, '0');
+        const calYyyy = istNow.getFullYear();
+        const calFormatted = `${calMm}-${calDd}-${calYyyy}`;
+        if (calFormatted !== formattedDate) {
+          queryDateFilter = [formattedDate, calFormatted];
+        }
+      }
+
+      this.graphqlService.getPaymentsByDate(queryDateFilter).subscribe((paymentRes: any) => {
         const payments = paymentRes.data.kubera_payment_details;
         this.dailyPaymentsList = payments || [];
         if (!payments || payments.length === 0) {
@@ -2516,7 +2549,7 @@ generateAdvancedConsolidatedPdfReport(
 
   /* ================= HEADER ================= */
   const now = new Date();
-  const paymentDate = now.toISOString().split('T')[0];
+  const paymentDate = this.selectedDateFilter || this.getTodayDateString();
 
   const headerDateTime = now.toLocaleString('en-IN', {
     timeZone: 'Asia/Kolkata',

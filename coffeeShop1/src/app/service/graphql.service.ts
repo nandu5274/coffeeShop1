@@ -636,10 +636,11 @@ query get_payment_mode_summary {
     });
   }
 
-  getPaymentsByDate(dateStr: string): any {
+  getPaymentsByDate(dateStr: string | string[]): any {
+    const isArray = Array.isArray(dateStr);
     const query = gql`
-      query GetPaymentsByDate($dateStr: String!) {
-        kubera_payment_details(where: { created_at: { _eq: $dateStr } }) {
+      query GetPaymentsByDate(${isArray ? '$dates: [String!]!' : '$dateStr: String!'}) {
+        kubera_payment_details(where: { created_at: { ${isArray ? '_in: $dates' : '_eq: $dateStr'} } }) {
           id
           actual_amount
           paid_amount
@@ -655,9 +656,7 @@ query get_payment_mode_summary {
     return this.apollo.query({
       query,
       fetchPolicy: 'network-only',
-      variables: {
-        dateStr
-      },
+      variables: isArray ? { dates: dateStr } : { dateStr },
       context: HASURA_CONTEXT,
     });
   }

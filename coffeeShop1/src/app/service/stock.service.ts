@@ -65,7 +65,13 @@ export class StockService {
   }
 
   getTodayDateString(): string {
-    const today = new Date();
+    const now = new Date();
+    const istTimeStr = now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' });
+    const today = new Date(istTimeStr);
+    if (today.getHours() < 5) {
+      // Restaurant operates till 1:00 AM; transactions before 5 AM belong to previous day's shift
+      today.setDate(today.getDate() - 1);
+    }
     const yyyy = today.getFullYear();
     const mm = String(today.getMonth() + 1).padStart(2, '0');
     const dd = String(today.getDate()).padStart(2, '0');

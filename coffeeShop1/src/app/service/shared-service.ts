@@ -517,18 +517,29 @@ formatDate(dateString: string): string {
 
 updateCurrentDateInIST() {
   const localTime = new Date();
-  const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  });
-  const parts = formatter.formatToParts(localTime);
-  const month = parts.find(p => p.type === 'month')?.value || '';
-  const day = parts.find(p => p.type === 'day')?.value || '';
-  const year = parts.find(p => p.type === 'year')?.value || '';
+  const istTimeStr = localTime.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' });
+  const istDate = new Date(istTimeStr);
+  if (istDate.getHours() < 5) {
+    // Restaurant operates till 1:00 AM (shift extends past midnight until 05:00 AM).
+    // Transactions before 5 AM belong to the operational shift that started yesterday.
+    istDate.setDate(istDate.getDate() - 1);
+  }
+  const month = String(istDate.getMonth() + 1).padStart(2, '0');
+  const day = String(istDate.getDate()).padStart(2, '0');
+  const year = String(istDate.getFullYear());
   return `${month}-${day}-${year}`;
 }
+
+updateActualCalendarDateInIST() {
+  const localTime = new Date();
+  const istTimeStr = localTime.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' });
+  const istDate = new Date(istTimeStr);
+  const month = String(istDate.getMonth() + 1).padStart(2, '0');
+  const day = String(istDate.getDate()).padStart(2, '0');
+  const year = String(istDate.getFullYear());
+  return `${month}-${day}-${year}`;
+}
+
 
 
 updateCurrentDateInIST12() {
