@@ -21,6 +21,9 @@ import { CustomerService } from '../service/customer.service';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { MailService } from '../service/mail.service';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
+import { StockService } from '../service/stock.service';
 
 export interface OrderDifferenceRecord {
   orderId: string;
@@ -85,7 +88,8 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
   orderIdsToMergeInput: string = '';
   constructor(private webSocketService: WebSocketService, private datePipe: DatePipe, private dropboxService: DropboxService,
     private sharedService: SharedService, private dataService: DataService, private hasuraDataService: HasuraApiService,
-     private graphqlService: GraphqlService, private customerService: CustomerService,private mailService: MailService) {
+     private graphqlService: GraphqlService, private customerService: CustomerService, private mailService: MailService,
+     private stockService: StockService) {
     this.initializePushNotifications();
     this.sound = new Howl({
       src: ['assets/audio/order_waiting.mp3'],
@@ -102,6 +106,9 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
 
   ngOnInit() {
     this.checkReportButtonTime();
+    setInterval(() => {
+      this.checkReportButtonTime();
+    }, 60000);
 
     this.webSocketService.getConnectionStatus().subscribe((status: boolean) => {
       this.isConnected = status;
@@ -2457,9 +2464,9 @@ checkReportButtonTime() {
   const currentMinutes = hours * 60 + minutes;
 
   const startTime = 22 * 60 + 30; // 10:30 PM
-  const endTime = 1 * 60;         // 1:00 AM
+  const endTime = 2 * 60;         // 2:00 AM
 
-  // Time window crosses midnight
+  // Time window crosses midnight (10:30 PM to 2:00 AM)
   this.showReportButton =
     currentMinutes >= startTime || currentMinutes < endTime;
 }
@@ -2720,6 +2727,7 @@ generateAdvancedConsolidatedPdfReport(
 
   /* ================= SEND EMAIL ================= */
   this.sendReportEmail(pdf, page3Summary);
+  this.sendStockReportEmail(page3Summary?.reportDate || paymentDate);
 }
 
 
@@ -2781,7 +2789,7 @@ private sendReportEmail(pdf: jsPDF, summary: any): void {
     next: () => {
       // ✅ Success
       this.showSpinner = false;
-      this.successMessage = 'Report sent successfully';
+      this.successMessage = 'Reports sent successfully (Sales & Stocks)';
 
       // Auto hide after 4 sec
       setTimeout(() => {
@@ -2802,6 +2810,556 @@ private sendReportEmail(pdf: jsPDF, summary: any): void {
       }, 4000);
     }
   });
+}
+
+/**
+ * Automatically generates and sends the Daily Stock & Inventory Report
+ * in a separate email to cafekubera2223@gmail.com
+ */
+private sendStockReportEmail(reportDate: string): void {
+  const targetDate = (reportDate && reportDate.includes('-')) ? reportDate : this.stockService.getTodayDateString();
+
+  forkJoin({
+    stocks: this.stockService.getStocks().pipe(catchError(() => of([]))),
+    logs: this.stockService.getDailyLogs(targetDate).pipe(catchError(() => of([]))),
+    entries: this.stockService.getStockEntries(100).pipe(catchError(() => of([])))
+  }).subscribe({
+    next: ({ stocks, logs, entries }) => {
+      if (!stocks || stocks.length === 0) {
+        console.warn('No stock items found to generate stock report email');
+        return;
+      }
+
+      // Filter entries that occurred on targetDate (in Asia/Kolkata timezone)
+      const todayEntries = (entries || []).filter((e: any) => {
+        if (!e || !e.created_at) return false;
+        try {
+          const d = new Date(e.created_at);
+          const entryDate = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+          return entryDate === targetDate || e.created_at.startsWith(targetDate);
+        } catch {
+          return e.created_at.startsWith(targetDate);
+        }
+      });
+
+      const stockPdf = this.generateStockPdfReport(stocks, logs, todayEntries, targetDate);
+      const htmlMessage = this.generateStockMailHtml(stocks, logs, todayEntries, targetDate);
+
+      const parts = targetDate.split('-');
+      let customFileName = 'ck_stocks.pdf';
+      if (parts.length === 3) {
+        customFileName = `ck_stocks_${parts[2]}-${parts[1]}-${parts[0]}.pdf`;
+      }
+
+      this.mailService.sendPdfReport(
+        stockPdf,
+        'cafekubera2223@gmail.com',
+        'Cafe Kubera Daily Stock Report',
+        htmlMessage,
+        customFileName
+      ).subscribe({
+        next: () => {
+          console.log('✅ Daily Stock Report email sent successfully');
+        },
+        error: (err) => {
+          console.error('❌ Failed to send Daily Stock Report email:', err);
+        }
+      });
+    },
+    error: (err) => {
+      console.error('Error fetching stock data for report email:', err);
+    }
+  });
+}
+
+/**
+ * Builds the professional PDF attachment for daily stock audit including staff additions
+ */
+private generateStockPdfReport(stocks: any[], logs: any[], todayEntries: any[], reportDate: string): jsPDF {
+  const pdf = new jsPDF('l', 'mm', 'a4');
+  const now = new Date();
+  const headerDateTime = now.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  });
+
+  const totalItems = stocks.length;
+  const totalCounter = stocks.reduce((acc, s) => acc + (s.counter_stock || 0), 0);
+  const totalWarehouse = stocks.reduce((acc, s) => acc + (s.warehouse_stock || 0), 0);
+  const totalStock = totalCounter + totalWarehouse;
+  const totalSold = logs.reduce((acc, l) => acc + (l.sold_quantity || 0), 0);
+  const totalRefilled = logs.reduce((acc, l) => acc + (l.transferred_in || 0), 0);
+  const lowCount = stocks.filter((s) => (s.counter_stock <= s.reorder_level * 0.2) || (s.warehouse_stock <= s.reorder_level)).length;
+
+  // ================= PAGE 1: DAILY INVENTORY & STOCK AUDIT =================
+  pdf.setFontSize(16);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(30, 30, 30);
+  pdf.text('CAFE KUBERA - DAILY INVENTORY & STOCK AUDIT REPORT', 14, 14);
+
+  // Subtitle / Date
+  pdf.setFontSize(10);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(100, 100, 100);
+  pdf.text(`Report Date: ${reportDate}  |  Generated on: ${headerDateTime}  |  Staff Stock Entries: ${todayEntries.length}`, 14, 20);
+
+  // Kubera Gold accent line
+  pdf.setDrawColor(205, 164, 94);
+  pdf.setLineWidth(0.8);
+  pdf.line(14, 23, 283, 23);
+
+  // Summary Metrics Banner Table
+  autoTable(pdf, {
+    startY: 26,
+    theme: 'grid',
+    head: [['Tracked Items', 'Live Fridge Stock', 'Warehouse Reserve', 'Total Combined Stock', 'Refilled Today', 'Sold / Consumed', 'Low Stock Alerts']],
+    body: [[
+      `${totalItems}`,
+      `${totalCounter}`,
+      `${totalWarehouse}`,
+      `${totalStock}`,
+      `+${totalRefilled}`,
+      `-${totalSold}`,
+      `${lowCount}`
+    ]],
+    headStyles: {
+      fillColor: [35, 39, 47],
+      textColor: [205, 164, 94],
+      fontSize: 9,
+      fontStyle: 'bold',
+      halign: 'center'
+    },
+    bodyStyles: {
+      fillColor: [248, 249, 250],
+      textColor: [30, 30, 30],
+      fontSize: 10,
+      fontStyle: 'bold',
+      halign: 'center'
+    },
+    styles: { cellPadding: 2.5 }
+  });
+
+  const lastTableY = (pdf as any).lastAutoTable?.finalY || 45;
+
+  const tableRows = stocks.map((s, index) => {
+    const log = logs.find(
+      (l) => l.item_name && l.item_name.toLowerCase().trim() === s.item_name.toLowerCase().trim()
+    );
+
+    const opening = log ? log.opening_stock : s.counter_stock;
+    const refilled = log ? log.transferred_in : 0;
+    const sold = log ? log.sold_quantity : 0;
+    const fridge = s.counter_stock || 0;
+    const warehouse = s.warehouse_stock || 0;
+    const total = fridge + warehouse;
+
+    // Identify which staff member added/refilled this item today
+    const itemEntries = todayEntries.filter(
+      (e) => e.item_name && e.item_name.toLowerCase().trim() === s.item_name.toLowerCase().trim()
+    );
+    const staffNames = Array.from(new Set(itemEntries.map((e) => (e.added_by || 'Staff').trim())));
+    const addedBy = staffNames.length > 0 ? staffNames.join(', ') : '—';
+
+    let status = 'OK';
+    if (fridge <= (s.reorder_level * 0.2)) {
+      status = 'CRITICAL';
+    } else if (fridge <= s.reorder_level || warehouse <= s.reorder_level) {
+      status = 'LOW';
+    }
+
+    return [
+      (index + 1).toString(),
+      s.item_name,
+      s.unit || 'pcs',
+      opening.toString(),
+      refilled > 0 ? `+${refilled}` : '0',
+      sold > 0 ? `-${sold}` : '0',
+      fridge.toString(),
+      warehouse.toString(),
+      total.toString(),
+      addedBy,
+      status
+    ];
+  });
+
+  autoTable(pdf, {
+    startY: lastTableY + 6,
+    theme: 'striped',
+    head: [['#', 'Item Name', 'Unit', 'Opening', 'Refilled (+)', 'Sold (-)', 'Live Fridge', 'Warehouse', 'Total', 'Added By (Staff)', 'Status']],
+    body: tableRows,
+    headStyles: {
+      fillColor: [26, 24, 20],
+      textColor: [205, 164, 94],
+      fontSize: 8.5,
+      fontStyle: 'bold'
+    },
+    alternateRowStyles: {
+      fillColor: [250, 250, 250]
+    },
+    styles: {
+      fontSize: 8,
+      cellPadding: 2,
+      textColor: [40, 40, 40]
+    },
+    columnStyles: {
+      0: { halign: 'center', cellWidth: 10 },
+      1: { halign: 'left', cellWidth: 46 },
+      2: { halign: 'center', cellWidth: 16 },
+      3: { halign: 'center', cellWidth: 20 },
+      4: { halign: 'center', cellWidth: 20 },
+      5: { halign: 'center', cellWidth: 20 },
+      6: { halign: 'center', cellWidth: 24, fontStyle: 'bold' },
+      7: { halign: 'center', cellWidth: 24 },
+      8: { halign: 'center', cellWidth: 22, fontStyle: 'bold' },
+      9: { halign: 'left', cellWidth: 38 },
+      10: { halign: 'center', cellWidth: 22, fontStyle: 'bold' }
+    },
+    didParseCell: (data) => {
+      if (data.section === 'body' && data.column.index === 10) {
+        const val = data.cell.raw;
+        if (val === 'CRITICAL') {
+          data.cell.styles.textColor = [220, 53, 69];
+        } else if (val === 'LOW') {
+          data.cell.styles.textColor = [255, 153, 0];
+        } else {
+          data.cell.styles.textColor = [40, 167, 69];
+        }
+      }
+    }
+  });
+
+  // ================= PAGE 2: TODAY'S STAFF ACTIVITY AUDIT TRAIL =================
+  pdf.addPage();
+
+  pdf.setFontSize(16);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(30, 30, 30);
+  pdf.text("CAFE KUBERA - TODAY'S STAFF STOCK ENTRIES & AUDIT LOG", 14, 14);
+
+  pdf.setFontSize(10);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setTextColor(100, 100, 100);
+  pdf.text(`Audit Date: ${reportDate}  |  Staff Activity Log (${todayEntries.length} Operations Recorded)`, 14, 20);
+
+  pdf.setDrawColor(205, 164, 94);
+  pdf.setLineWidth(0.8);
+  pdf.line(14, 23, 283, 23);
+
+  // Aggregate by staff
+  const staffMap: Record<string, { totalQty: number, count: number, counterQty: number, warehouseQty: number, items: Set<string> }> = {};
+  todayEntries.forEach((e) => {
+    const staff = (e.added_by || 'Staff').trim();
+    if (!staffMap[staff]) {
+      staffMap[staff] = { totalQty: 0, count: 0, counterQty: 0, warehouseQty: 0, items: new Set<string>() };
+    }
+    const qty = parseFloat(e.quantity) || 0;
+    staffMap[staff].totalQty += qty;
+    staffMap[staff].count += 1;
+    if (e.stock_type === 'COUNTER') {
+      staffMap[staff].counterQty += qty;
+    } else {
+      staffMap[staff].warehouseQty += qty;
+    }
+    if (e.item_name) staffMap[staff].items.add(e.item_name);
+  });
+
+  const staffSummaryRows = Object.keys(staffMap).map((staff, idx) => {
+    const s = staffMap[staff];
+    return [
+      (idx + 1).toString(),
+      staff,
+      s.count.toString(),
+      `+${s.counterQty}`,
+      `+${s.warehouseQty}`,
+      `+${s.totalQty}`,
+      Array.from(s.items).join(', ')
+    ];
+  });
+
+  autoTable(pdf, {
+    startY: 26,
+    theme: 'grid',
+    head: [['#', 'Staff Member', 'Entries Logged', 'Fridge Refills (+)', 'Warehouse Restocks (+)', 'Total Units Handled', 'Items Tracked']],
+    body: staffSummaryRows.length > 0 ? staffSummaryRows : [['—', 'No staff stock operations logged today', '0', '0', '0', '0', '—']],
+    headStyles: {
+      fillColor: [35, 39, 47],
+      textColor: [205, 164, 94],
+      fontSize: 8.5,
+      fontStyle: 'bold'
+    },
+    styles: { fontSize: 8, cellPadding: 2.5 }
+  });
+
+  const staffTableY = (pdf as any).lastAutoTable?.finalY || 45;
+
+  const entryRows = todayEntries.map((e, index) => {
+    let timeStr = '—';
+    if (e.created_at) {
+      try {
+        const d = new Date(e.created_at);
+        timeStr = d.toLocaleTimeString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true
+        });
+      } catch {
+        timeStr = e.created_at;
+      }
+    }
+
+    const destination = e.stock_type === 'COUNTER' ? 'Fridge / Counter' : 'Warehouse Bulk';
+    const staff = e.added_by || 'Staff';
+    const notes = e.notes || '—';
+
+    return [
+      (index + 1).toString(),
+      timeStr,
+      e.item_name || '—',
+      destination,
+      `+${e.quantity || 0}`,
+      staff,
+      notes
+    ];
+  });
+
+  autoTable(pdf, {
+    startY: staffTableY + 8,
+    theme: 'striped',
+    head: [['#', 'Time (IST)', 'Item Name', 'Destination', 'Quantity', 'Added By (Staff)', 'Notes / Reference']],
+    body: entryRows.length > 0 ? entryRows : [['—', '—', 'No stock entries recorded for today', '—', '—', '—', '—']],
+    headStyles: {
+      fillColor: [26, 24, 20],
+      textColor: [205, 164, 94],
+      fontSize: 8.5,
+      fontStyle: 'bold'
+    },
+    styles: { fontSize: 8, cellPadding: 2 },
+    columnStyles: {
+      0: { halign: 'center', cellWidth: 12 },
+      1: { halign: 'center', cellWidth: 28 },
+      2: { halign: 'left', cellWidth: 55 },
+      3: { halign: 'center', cellWidth: 35 },
+      4: { halign: 'center', cellWidth: 25, fontStyle: 'bold' },
+      5: { halign: 'left', cellWidth: 40, fontStyle: 'bold' },
+      6: { halign: 'left', cellWidth: 65 }
+    }
+  });
+
+  return pdf;
+}
+
+/**
+ * Builds HTML table email body for the stock report email including staff audit data
+ */
+private generateStockMailHtml(stocks: any[], logs: any[], todayEntries: any[], reportDate: string): string {
+  const totalItems = stocks.length;
+  const totalCounter = stocks.reduce((acc, s) => acc + (s.counter_stock || 0), 0);
+  const totalWarehouse = stocks.reduce((acc, s) => acc + (s.warehouse_stock || 0), 0);
+  const totalStock = totalCounter + totalWarehouse;
+  const totalSold = logs.reduce((acc, l) => acc + (l.sold_quantity || 0), 0);
+  const totalRefilled = logs.reduce((acc, l) => acc + (l.transferred_in || 0), 0);
+  const lowCount = stocks.filter((s) => (s.counter_stock <= s.reorder_level * 0.2) || (s.warehouse_stock <= s.reorder_level)).length;
+
+  // Staff summary map
+  const staffMap: Record<string, { totalQty: number, count: number, counterQty: number, warehouseQty: number, items: Set<string> }> = {};
+  todayEntries.forEach((e) => {
+    const staff = (e.added_by || 'Staff').trim();
+    if (!staffMap[staff]) {
+      staffMap[staff] = { totalQty: 0, count: 0, counterQty: 0, warehouseQty: 0, items: new Set<string>() };
+    }
+    const qty = parseFloat(e.quantity) || 0;
+    staffMap[staff].totalQty += qty;
+    staffMap[staff].count += 1;
+    if (e.stock_type === 'COUNTER') {
+      staffMap[staff].counterQty += qty;
+    } else {
+      staffMap[staff].warehouseQty += qty;
+    }
+    if (e.item_name) staffMap[staff].items.add(e.item_name);
+  });
+
+  const staffSummaryHtml = Object.keys(staffMap).length > 0
+    ? Object.keys(staffMap).map((staff, idx) => {
+        const s = staffMap[staff];
+        return `
+          <tr style="border-bottom: 1px solid #e0e0e0; ${idx % 2 === 1 ? 'background-color: #f9f9f9;' : ''}">
+            <td style="padding: 6px; font-weight: bold; color: #1a1814;">${staff}</td>
+            <td style="padding: 6px; text-align: center;">${s.count}</td>
+            <td style="padding: 6px; text-align: center; color: #007bff;">+${s.counterQty}</td>
+            <td style="padding: 6px; text-align: center; color: #6f42c1;">+${s.warehouseQty}</td>
+            <td style="padding: 6px; text-align: center; font-weight: bold;">+${s.totalQty}</td>
+            <td style="padding: 6px; color: #555;">${Array.from(s.items).join(', ') || '—'}</td>
+          </tr>
+        `;
+      }).join('')
+    : `<tr><td colspan="6" style="padding: 8px; text-align: center; color: #888;">No staff stock operations logged today.</td></tr>`;
+
+  // Item Breakdown rows
+  const rowsHtml = stocks.map((s, idx) => {
+    const log = logs.find(
+      (l) => l.item_name && l.item_name.toLowerCase().trim() === s.item_name.toLowerCase().trim()
+    );
+    const opening = log ? log.opening_stock : s.counter_stock;
+    const refilled = log ? log.transferred_in : 0;
+    const sold = log ? log.sold_quantity : 0;
+    const fridge = s.counter_stock || 0;
+    const warehouse = s.warehouse_stock || 0;
+    const total = fridge + warehouse;
+
+    // Identify which staff member added/refilled this item today
+    const itemEntries = todayEntries.filter(
+      (e) => e.item_name && e.item_name.toLowerCase().trim() === s.item_name.toLowerCase().trim()
+    );
+    const staffNames = Array.from(new Set(itemEntries.map((e) => (e.added_by || 'Staff').trim())));
+    const addedBy = staffNames.length > 0 ? staffNames.join(', ') : '—';
+
+    let status = 'OK';
+    let statusColor = '#28a745';
+    if (fridge <= (s.reorder_level * 0.2)) {
+      status = 'CRITICAL';
+      statusColor = '#dc3545';
+    } else if (fridge <= s.reorder_level || warehouse <= s.reorder_level) {
+      status = 'LOW';
+      statusColor = '#ff9900';
+    }
+
+    return `
+      <tr style="border-bottom: 1px solid #e0e0e0; ${idx % 2 === 1 ? 'background-color: #f9f9f9;' : ''}">
+        <td style="padding: 6px; text-align: center;">${idx + 1}</td>
+        <td style="padding: 6px; text-align: left; font-weight: 500;">${s.item_name}</td>
+        <td style="padding: 6px; text-align: center; color: #666;">${s.unit || 'pcs'}</td>
+        <td style="padding: 6px; text-align: center;">${opening}</td>
+        <td style="padding: 6px; text-align: center; color: #007bff;">${refilled > 0 ? '+' + refilled : '0'}</td>
+        <td style="padding: 6px; text-align: center; color: #dc3545;">${sold > 0 ? '-' + sold : '0'}</td>
+        <td style="padding: 6px; text-align: center; font-weight: bold;">${fridge}</td>
+        <td style="padding: 6px; text-align: center;">${warehouse}</td>
+        <td style="padding: 6px; text-align: center; font-weight: bold;">${total}</td>
+        <td style="padding: 6px; text-align: left; font-size: 11px; color: #333;">${addedBy}</td>
+        <td style="padding: 6px; text-align: center; font-weight: bold; color: ${statusColor};">${status}</td>
+      </tr>
+    `;
+  }).join('');
+
+  // Chronological activity log rows
+  const entriesLogHtml = todayEntries.length > 0
+    ? todayEntries.map((e, idx) => {
+        let timeStr = '—';
+        if (e.created_at) {
+          try {
+            const d = new Date(e.created_at);
+            timeStr = d.toLocaleTimeString('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: true
+            });
+          } catch {
+            timeStr = e.created_at;
+          }
+        }
+        const destination = e.stock_type === 'COUNTER' ? 'Fridge / Counter' : 'Warehouse Bulk';
+        return `
+          <tr style="border-bottom: 1px solid #e0e0e0; ${idx % 2 === 1 ? 'background-color: #f9f9f9;' : ''}">
+            <td style="padding: 6px; text-align: center;">${idx + 1}</td>
+            <td style="padding: 6px; text-align: center; color: #555;">${timeStr}</td>
+            <td style="padding: 6px; font-weight: 500;">${e.item_name || '—'}</td>
+            <td style="padding: 6px; text-align: center;">${destination}</td>
+            <td style="padding: 6px; text-align: center; font-weight: bold; color: #28a745;">+${e.quantity || 0}</td>
+            <td style="padding: 6px; font-weight: 500; color: #1a1814;">${e.added_by || 'Staff'}</td>
+            <td style="padding: 6px; color: #666; font-size: 11px;">${e.notes || '—'}</td>
+          </tr>
+        `;
+      }).join('')
+    : `<tr><td colspan="7" style="padding: 8px; text-align: center; color: #888;">No stock entries recorded for today.</td></tr>`;
+
+  return `
+    <div style="font-family: Arial, sans-serif; color: #222; max-width: 860px; line-height: 1.4;">
+      <h2 style="color: #cda45e; margin: 0 0 4px 0;">CAFE KUBERA - DAILY STOCK & INVENTORY REPORT</h2>
+      <p style="margin: 0 0 16px 0; color: #666; font-size: 13px;">Date: <b>${reportDate}</b> | Operational Stock & Staff Audit Summary</p>
+
+      <h4 style="margin: 16px 0 8px 0; color: #333;">Inventory Summary Overview</h4>
+      <table border="1" cellpadding="8" cellspacing="0" width="100%" style="border-collapse: collapse; border: 1px solid #ddd; margin-bottom: 20px;">
+        <tr style="background-color: #f5f5f5;">
+          <th style="text-align: left;">Category</th>
+          <th style="text-align: right;">Count</th>
+        </tr>
+        <tr><td>Total Tracked Items</td><td style="text-align: right;"><b>${totalItems}</b></td></tr>
+        <tr><td>Total In Fridge / Counter</td><td style="text-align: right;"><b>${totalCounter}</b></td></tr>
+        <tr><td>Total In Warehouse Reserve</td><td style="text-align: right;"><b>${totalWarehouse}</b></td></tr>
+        <tr style="background-color: #fafafa;"><td><b>Total Combined Inventory</b></td><td style="text-align: right;"><b>${totalStock}</b></td></tr>
+        <tr><td>Total Refilled Today</td><td style="text-align: right; color: #007bff;"><b>+${totalRefilled}</b></td></tr>
+        <tr><td>Total Sold / Consumed Today</td><td style="text-align: right; color: #dc3545;"><b>-${totalSold}</b></td></tr>
+        <tr><td>Low Stock Alert Items</td><td style="text-align: right; color: ${lowCount > 0 ? '#dc3545' : '#28a745'};"><b>${lowCount}</b></td></tr>
+      </table>
+
+      <h4 style="margin: 20px 0 8px 0; color: #333;">Today's Staff Activity Summary (Who Added Stocks Today)</h4>
+      <table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border: 1px solid #ddd; font-size: 12px; margin-bottom: 20px;">
+        <thead>
+          <tr style="background-color: #352717; color: #cda45e;">
+            <th style="padding: 6px; text-align: left;">Staff Member</th>
+            <th style="padding: 6px; text-align: center;">Operations</th>
+            <th style="padding: 6px; text-align: center;">Fridge Refills (+)</th>
+            <th style="padding: 6px; text-align: center;">Warehouse Restocks (+)</th>
+            <th style="padding: 6px; text-align: center;">Total Units Handled</th>
+            <th style="padding: 6px; text-align: left;">Items Handled</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${staffSummaryHtml}
+        </tbody>
+      </table>
+
+      <h4 style="margin: 20px 0 8px 0; color: #333;">Item-by-Item Status (with Staff Details)</h4>
+      <table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border: 1px solid #ddd; font-size: 12px; margin-bottom: 20px;">
+        <thead>
+          <tr style="background-color: #1a1814; color: #cda45e;">
+            <th style="padding: 6px;">#</th>
+            <th style="padding: 6px; text-align: left;">Item Name</th>
+            <th style="padding: 6px;">Unit</th>
+            <th style="padding: 6px;">Opening</th>
+            <th style="padding: 6px;">Refilled</th>
+            <th style="padding: 6px;">Sold</th>
+            <th style="padding: 6px;">Fridge</th>
+            <th style="padding: 6px;">Warehouse</th>
+            <th style="padding: 6px;">Total</th>
+            <th style="padding: 6px; text-align: left;">Added By (Staff)</th>
+            <th style="padding: 6px;">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+        </tbody>
+      </table>
+
+      <h4 style="margin: 20px 0 8px 0; color: #333;">Today's Chronological Stock Activity Log</h4>
+      <table border="1" cellpadding="6" cellspacing="0" width="100%" style="border-collapse: collapse; border: 1px solid #ddd; font-size: 12px; margin-bottom: 20px;">
+        <thead>
+          <tr style="background-color: #23272f; color: #cda45e;">
+            <th style="padding: 6px;">#</th>
+            <th style="padding: 6px;">Time (IST)</th>
+            <th style="padding: 6px; text-align: left;">Item Name</th>
+            <th style="padding: 6px;">Destination</th>
+            <th style="padding: 6px;">Quantity</th>
+            <th style="padding: 6px; text-align: left;">Added By (Staff)</th>
+            <th style="padding: 6px; text-align: left;">Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${entriesLogHtml}
+        </tbody>
+      </table>
+
+      <p style="margin-top: 18px; font-size: 11px; color: #888;">
+        * Full audit document (PDF with complete breakdown) is attached for your official records.
+      </p>
+    </div>
+  `;
 }
 
 

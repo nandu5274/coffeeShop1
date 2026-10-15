@@ -158,8 +158,9 @@ export class HomePageComponent implements OnInit, AfterViewInit {
     }
     const totalMinutes = hours * 60 + minutes;
     const openingTime = 9 * 60;   // 09:00 AM (540 mins)
-    const closingTime = 23 * 60;  // 11:00 PM (1380 mins)
-    return totalMinutes >= openingTime && totalMinutes <= closingTime;
+    const closingTime = 1 * 60;   // 01:00 AM (next morning, 60 mins)
+    // Valid between 09:00 AM - 11:59 PM, or 12:00 AM - 01:00 AM
+    return totalMinutes >= openingTime || totalMinutes <= closingTime;
   }
 
   sendBookingEmail(form: NgForm) {
@@ -169,7 +170,7 @@ export class HomePageComponent implements OnInit, AfterViewInit {
     }
 
     if (!this.isTimeWithinOpeningHours(this.bookingForm.time)) {
-      this.submitError = 'Please select a time between 09:00 AM and 11:00 PM (Cafe Opening Hours).';
+      this.submitError = 'Please select a time between 09:00 AM and 01:00 AM (Cafe Opening Hours).';
       return;
     }
 

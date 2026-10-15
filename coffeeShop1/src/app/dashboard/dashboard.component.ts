@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { HasuraApiService } from '../service/hasura.api.service';
 import { SharedService } from '../service/shared-service';
 import { CustomerService } from '../service/customer.service';
+import { StockService } from '../service/stock.service';
 import * as menuListJsonData from 'src/app/sampleResponse/menu-list.json';
 import { KUBERA_HEALTH_MASTER_OTP, ENABLE_REDIS_CACHE } from '../common/constanst';
 
@@ -53,7 +54,25 @@ export class DashboardComponent implements OnInit {
 
   // Side Drawer & Tab View State
   public isDrawerOpen: boolean = false;
-  public selectedDrawerTab: 'dashboard' | 'customers' = 'dashboard';
+  public selectedDrawerTab: 'dashboard' | 'customers' | 'stocks' = 'dashboard';
+
+  // Stock Analytics State
+  public stockSubTab: 'live' | 'stats' | 'entries' | 'eod' = 'live';
+  public stockSearchTerm: string = '';
+  public isStockLoading: boolean = false;
+  public stockItemsList: any[] = [];
+  public todayStockLogs: any[] = [];
+  public historicalStockLogs: any[] = [];
+  public stockEntriesList: any[] = [];
+  public selectedStockHistoryDate: string = '';
+  public availableStockDates: string[] = [];
+  public stockWarehouseTotal: number = 0;
+  public stockCounterTotal: number = 0;
+  public stockConsumedTotal: number = 0;
+  public stockRefilledTotal: number = 0;
+  public stockLowCount: number = 0;
+  public stockEodCounts: { [id: number]: number } = {};
+  public stockToastMessage: string = '';
 
   // Customer Analytics State
   public customersList: any[] = [];
@@ -412,7 +431,8 @@ export class DashboardComponent implements OnInit {
   constructor(
     private hasuraService: HasuraApiService,
     private sharedService: SharedService,
-    private customerService: CustomerService
+    private customerService: CustomerService,
+    public stockService: StockService
   ) {
     const initialMonth = this.getInitialSelectedMonth();
     this.dailySelectedMonth = initialMonth;
@@ -441,7 +461,7 @@ export class DashboardComponent implements OnInit {
     this.isDrawerOpen = false;
   }
 
-  public selectDrawerTab(tab: 'dashboard' | 'customers' | 'compare'): void {
+  public selectDrawerTab(tab: 'dashboard' | 'customers' | 'compare' | 'stocks'): void {
     if (tab === 'compare') {
       this.selectedDrawerTab = 'dashboard';
       this.setActiveTab('compare');
@@ -452,6 +472,94 @@ export class DashboardComponent implements OnInit {
     if (tab === 'customers' && this.customersList.length === 0) {
       this.fetchCustomersData();
     }
+    if (tab === 'stocks') {
+      this.loadDashboardStockData();
+    }
+  }
+
+  public loadDashboardStockData(): void {
+    this.isStockLoading = true;
+    this.stockService.getStocks().subscribe({
+      next: (stocks) => {
+        this.stockItemsList = stocks;
+        this.stockWarehouseTotal = stocks.reduce((acc: number, s: any) => acc + (s.warehouse_stock || 0), 0);
+        this.stockCounterTotal = stocks.reduce((acc: number, s: any) => acc + (s.counter_stock || 0), 0);
+        this.stockLowCount = stocks.filter((s: any) => s.counter_stock <= (s.reorder_level * 0.2) || s.warehouse_stock <= s.reorder_level).length;
+
+        const today = this.stockService.getTodayDateString();
+        if (!this.selectedStockHistoryDate) {
+          this.selectedStockHistoryDate = today;
+        }
+
+        this.stockService.getDailyLogs(today).subscribe({
+          next: (todayLogs) => {
+            this.todayStockLogs = todayLogs;
+            this.stockConsumedTotal = todayLogs.reduce((acc: number, l: any) => acc + (l.sold_quantity || 0), 0);
+            this.stockRefilledTotal = todayLogs.reduce((acc: number, l: any) => acc + (l.transferred_in || 0), 0);
+          }
+        });
+
+        this.stockService.getHistoricalDailyLogs(100).subscribe({
+          next: (hLogs) => {
+            this.historicalStockLogs = hLogs;
+            const datesSet = new Set<string>();
+            hLogs.forEach((l: any) => { if (l.log_date) datesSet.add(l.log_date); });
+            this.availableStockDates = Array.from(datesSet).sort((a, b) => b.localeCompare(a));
+          }
+        });
+
+        this.stockService.getStockEntries(50).subscribe({
+          next: (entries) => {
+            this.stockEntriesList = entries;
+            this.isStockLoading = false;
+          },
+          error: () => { this.isStockLoading = false; }
+        });
+      },
+      error: (err: any) => {
+        this.isStockLoading = false;
+        console.error('Error loading dashboard stocks:', err);
+      }
+    });
+  }
+
+  public get filteredDashboardStockLogs(): any[] {
+    if (!this.selectedStockHistoryDate) {
+      return this.historicalStockLogs;
+    }
+    return this.historicalStockLogs.filter((l: any) => l.log_date === this.selectedStockHistoryDate);
+  }
+
+  public get filteredDashboardStockItems(): any[] {
+    if (!this.stockSearchTerm.trim()) {
+      return this.stockItemsList;
+    }
+    const q = this.stockSearchTerm.toLowerCase();
+    return this.stockItemsList.filter(
+      (s: any) => (s.item_name || '').toLowerCase().includes(q) || (s.unit || '').toLowerCase().includes(q)
+    );
+  }
+
+  public getDashboardTodayLogForItem(itemName: string): any {
+    return this.todayStockLogs.find(
+      (l: any) => (l.item_name || '').toLowerCase().trim() === (itemName || '').toLowerCase().trim()
+    );
+  }
+
+  public submitDashboardEodCount(log: any): void {
+    const count = this.stockEodCounts[log.id];
+    if (count === undefined || count === null || isNaN(count) || count < 0) {
+      alert('Please enter a valid count.');
+      return;
+    }
+    this.stockService.updateEodActualCount(log.id, count).subscribe({
+      next: () => {
+        log.actual_count = count;
+        this.stockToastMessage = `Updated EOD count for ${log.item_name} to ${count}`;
+        setTimeout(() => { this.stockToastMessage = ''; }, 3500);
+      },
+      error: (err: any) => alert('Failed to update EOD: ' + (err.message || 'Error'))
+    });
   }
 
   public fetchCustomersData(): void {

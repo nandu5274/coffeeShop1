@@ -20,7 +20,8 @@ export class MailService {
   pdf: jsPDF,
   to: string,
   subjectPrefix: string,
-  message: string
+  message: string,
+  customFileName?: string
 ) {
 
   const now = new Date();
@@ -28,7 +29,7 @@ export class MailService {
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const year = now.getFullYear();
 
-  const fileName = `ck_${day}-${month}-${year}.pdf`;
+  const fileName = customFileName || `ck_${day}-${month}-${year}.pdf`;
 
   // ✅ Convert PDF → ArrayBuffer → Base64
   const pdfArrayBuffer = pdf.output('arraybuffer');

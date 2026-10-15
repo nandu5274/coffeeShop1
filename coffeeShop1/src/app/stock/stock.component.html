@@ -1,200 +1,501 @@
-<div  *ngIf="showSpinner"  class="spinner-overlay">
-    <div class="spinner"></div>
-  </div>
-  
-  <div  *ngIf="approvedShowSpinner"  class="spinner-overlay">
-    <div class="spinner"></div>
-  </div>
-  
-  
-  <section id="menu" class="menu section-bg" style="padding-top: 9em;">
-    <div class="tabs"   [class.sticky-tabs]="isSticky">
-      <div class="tab tab-btn " (click)="selectTab('waiting_order')" [class.active]="selectedTab === 'waiting_order'" >waiting order</div>
-      <div class="tab tab-btn " (click)="selectTab('Accepted_order')" [class.active]="selectedTab === 'Accepted_order'">Accepted order</div>
+<div *ngIf="loading || actionLoading || loginLoading" class="spinner-overlay">
+  <div class="spinner"></div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- LOGIN GATE (Shown when !loggedIn) -->
+<!-- ========================================================================= -->
+<div class="stock-login-overlay" *ngIf="!loggedIn">
+  <div class="stock-login-card glass-modal">
+    <div class="login-header text-center">
+      <div class="lock-icon-badge">
+        <i class="bi bi-box-seam-fill"></i>
+      </div>
+      <h2 class="login-title">Stock & Inventory Portal</h2>
+      <p class="login-subtitle">
+        Enter your credentials to access daily stock and inventory controls.
+      </p>
     </div>
-    
-    <div class="tab-content">
-      <div *ngIf="selectedTab === 'waiting_order'"  >
-  
-        <div class="container" data-aos="fade-up">
-  
-          <div class="section-title" style="padding-top: 1em;">
-            <h2>Approval</h2>
-            <div  style="display: flex; flex-direction: row;" class="refresh">
-              <p>Approve the orders</p>
-              <div class="buttons" style="margin: 0px; padding: 3px 9px 0px 16px;">
-                <button style=" background-color: #d49b3b; color: #11100e;" >order</button>
-                <button style=" background-color: #d49b3b; color: #11100e;" >Refresh</button>
-             
-                <button style=" background-color: #d49b3b; color: #11100e;" >show c</button>
-             
-              </div>
-            
-            </div>
-           
+
+    <!-- Error Banner -->
+    <div class="login-alert error" *ngIf="loginError">
+      <i class="bi bi-exclamation-triangle-fill me-2"></i>
+      <span>{{ loginError }}</span>
+    </div>
+
+    <form (submit)="handleLogin(); $event.preventDefault()" class="login-form">
+      <div class="form-group mb-3">
+        <label for="loginUsernameInput" class="form-label">USERNAME</label>
+        <div class="input-icon-wrap">
+          <i class="bi bi-person-fill field-icon"></i>
+          <input 
+            type="text" 
+            id="loginUsernameInput" 
+            name="loginUsernameInput" 
+            [(ngModel)]="loginUsername" 
+            placeholder="Enter username" 
+            autocomplete="username" 
+            class="form-control-custom" 
+            required 
+            autofocus />
+        </div>
+      </div>
+
+      <div class="form-group mb-4">
+        <label for="loginPasswordInput" class="form-label">PASSWORD</label>
+        <div class="input-icon-wrap">
+          <i class="bi bi-key-fill field-icon"></i>
+          <input 
+            [type]="showLoginPassword ? 'text' : 'password'" 
+            id="loginPasswordInput" 
+            name="loginPasswordInput" 
+            [(ngModel)]="loginPassword" 
+            placeholder="Enter password" 
+            autocomplete="current-password" 
+            class="form-control-custom" 
+            required />
+          <button type="button" class="eye-toggle-btn" (click)="toggleLoginPassword()" [title]="showLoginPassword ? 'Hide password' : 'Show password'">
+            <i class="bi" [ngClass]="showLoginPassword ? 'bi-eye-slash-fill' : 'bi-eye-fill'"></i>
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn-login-submit" [disabled]="loginLoading || !loginUsername || !loginPassword">
+        <i class="bi bi-unlock-fill me-2"></i>
+        <span>Login to Stocks</span>
+      </button>
+    </form>
+
+    <div class="login-footer text-center">
+      <a routerLink="/" class="back-home-link">
+        <i class="bi bi-arrow-left me-1"></i> Back to Homepage
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- MAIN STOCK MANAGEMENT APPLICATION (Operational View) -->
+<!-- ========================================================================= -->
+<div class="stock-page-container" *ngIf="loggedIn">
+  <!-- Toast Notification -->
+  <div class="toast-banner success" *ngIf="successMessage">
+    <i class="bi bi-check-circle-fill"></i>
+    <span>{{ successMessage }}</span>
+    <button type="button" class="close-btn" (click)="successMessage = ''">×</button>
+  </div>
+
+  <div class="toast-banner error" *ngIf="errorMessage">
+    <i class="bi bi-exclamation-triangle-fill"></i>
+    <span>{{ errorMessage }}</span>
+    <button type="button" class="close-btn" (click)="errorMessage = ''">×</button>
+  </div>
+
+  <!-- Page Header -->
+  <header class="stock-header">
+    <div class="header-left">
+      <h1 class="page-title">Stock & Inventory Management</h1>
+      <p class="page-subtitle">Real-time dual-tier stock tracking (Warehouse & Fridge) with automated order deductions</p>
+    </div>
+
+    <div class="header-right">
+      <button type="button" class="btn-action btn-logout" (click)="logout()" title="Sign out of Stock Portal">
+        <i class="bi bi-box-arrow-right"></i>
+        <span>Logout</span>
+      </button>
+
+      <button type="button" class="btn-action btn-refresh" (click)="loadAllData()" title="Reload live data">
+        <i class="bi bi-arrow-clockwise"></i>
+        <span>Refresh</span>
+      </button>
+
+      <button type="button" class="btn-action btn-confirm-stock" (click)="openConfirmExistingModal()" title="Confirm today's opening stock without refilling">
+        <i class="bi bi-check2-circle"></i>
+        <span>Confirm Existing Stock</span>
+      </button>
+
+      <button type="button" class="btn-action btn-primary-gold" (click)="openAddItemModal()">
+        <i class="bi bi-plus-lg"></i>
+        <span>Add New Item</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Search & Filter Controls -->
+  <div class="table-controls">
+    <div class="search-wrap">
+      <i class="bi bi-search"></i>
+      <input 
+        type="text" 
+        placeholder="Search items by name or unit..." 
+        [(ngModel)]="searchQuery" 
+        class="search-input" />
+    </div>
+
+    <div class="staff-tag">
+      <i class="bi bi-person-circle"></i>
+      <span>Active Staff: <strong>{{ currentStaffName }}</strong></span>
+    </div>
+  </div>
+
+  <!-- Items Grid / Cards -->
+  <div class="items-grid">
+    <div class="item-card glass-card" *ngFor="let stock of filteredStocks">
+      <div class="card-header">
+        <div class="item-title-box">
+          <h3 class="item-name">{{ stock.item_name }}</h3>
+          <span class="unit-badge">{{ stock.unit }}</span>
+        </div>
+
+        <div class="status-pill" [class.low-stock]="stock.counter_stock <= (stock.reorder_level * 0.2)">
+          {{ stock.counter_stock <= (stock.reorder_level * 0.2) ? 'Low in Fridge' : 'Healthy' }}
+        </div>
+      </div>
+
+      <div class="stock-balances-row">
+        <!-- Counter Balance -->
+        <div class="balance-block counter">
+          <span class="block-label"><i class="bi bi-snow2"></i> Fridge / Counter</span>
+          <div class="balance-number">{{ stock.counter_stock | number:'1.0-2' }}</div>
+          <span class="block-sub">Available to sell</span>
+        </div>
+
+        <!-- Warehouse Balance -->
+        <div class="balance-block warehouse">
+          <span class="block-label"><i class="bi bi-building"></i> Warehouse</span>
+          <div class="balance-number">{{ stock.warehouse_stock | number:'1.0-2' }}</div>
+          <span class="block-sub">Bulk reserve</span>
+        </div>
+      </div>
+
+      <!-- Today's Activity Mini-Bar -->
+      <div class="today-activity-strip" *ngIf="getTodayLogForItem(stock.item_name) as todayLog">
+        <div class="act-item">
+          <span class="act-label">Today Sold:</span>
+          <strong class="sold-val">-{{ todayLog.sold_quantity | number:'1.0-2' }}</strong>
+        </div>
+        <div class="act-item">
+          <span class="act-label">Today Refilled:</span>
+          <strong class="refill-val">+{{ todayLog.transferred_in | number:'1.0-2' }}</strong>
+        </div>
+        <div class="act-item">
+          <span class="act-label">Morning Opening:</span>
+          <strong>{{ todayLog.opening_stock | number:'1.0-2' }}</strong>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="card-actions">
+        <button 
+          type="button" 
+          class="btn-refill-fridge" 
+          (click)="openRefillModal(stock)"
+          [disabled]="stock.warehouse_stock <= 0"
+          title="Transfer from Warehouse to Fridge">
+          <i class="bi bi-box-arrow-in-down-right"></i>
+          <span>Refill Fridge</span>
+        </button>
+
+        <button 
+          type="button" 
+          class="btn-inward-wh" 
+          (click)="openInwardModal(stock)"
+          title="Receive bulk stock from vendor">
+          <i class="bi bi-truck"></i>
+          <span>Add Vendor Stock</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="empty-state" *ngIf="filteredStocks.length === 0">
+    <i class="bi bi-box2"></i>
+    <p>No inventory items match your search.</p>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL: REFILL FRIDGE (Warehouse -> Fridge) -->
+  <!-- ========================================================================= -->
+  <div class="modal-overlay" *ngIf="showRefillModal">
+    <div class="modal-card glass-modal">
+      <div class="modal-header">
+        <h3><i class="bi bi-box-arrow-in-down-right gold-text me-2"></i>Refill Fridge from Warehouse</h3>
+        <button type="button" class="modal-close" (click)="closeRefillModal()">×</button>
+      </div>
+
+      <div class="modal-body" *ngIf="selectedStockForRefill">
+        <div class="modal-item-summary">
+          <div class="summary-line">
+            <span>Item:</span>
+            <strong>{{ selectedStockForRefill.item_name }}</strong>
           </div>
-      
-      
-          <div  data-aos="fade-up" data-aos-delay="100">
-            <div class="col-lg-12 d-flex justify-content-center">
-              <div class="card-container">
-      
-      
-                <div class="card" *ngFor="let waitingApprovalOrder of ApprovalOrderList">
-                  <div class="content">
-                   <div class="table">
-                    <a  style=" font-family: sans-serif !important; font-size: x-large; ">T: {{waitingApprovalOrder.order.table_no}}</a>
-                    <a  style=" font-family: sans-serif !important; font-size: x-large; color: #cda45e;"> {{waitingApprovalOrder.order.id}}</a>
-               
-                   </div>
-                   
-        
-                    <div style="text-align: center;">
-                      <a  style=" font-family: sans-serif !important; font-size: x-large; color: #cda45e; ">Items</a>
-                     
-                     </div>
-                           
-                    <div style="text-align: center;">
-                      <a  style=" font-family: sans-serif !important; font-size: medium; color: #ffc107; ">{{waitingApprovalOrder.order.order_created_time}}</a>
-                     </div>
-                    
-                     <hr>
-                    <ul  class="item-list">
-                      <li *ngFor="let waitingApprovalOrderItem of waitingApprovalOrder.orderItems">
-                        <div style="display: flex;
-                        place-content: space-between;">
-                          <a> {{waitingApprovalOrderItem.item_name}} </a>
-                     
-                          <a> {{waitingApprovalOrderItem.item_quantity }} </a>
-                        </div>
-                        
-                      </li>
-                    </ul>
-                    <hr>
-                    <div class="cost">
-                      <span>Order summary:</span>
-                      <span>&#8377;{{waitingApprovalOrder.order.order_summary_amount  | number:'1.2-2'}}</span>
-                    </div>
-                    <div class="additional">
-                      <span>Additional Service:</span>
-                      <span>&#8377;{{waitingApprovalOrder.order.order_additional_service_amount  | number:'1.2-2'}}</span>
-                    </div>
-                    <div class= "total">
-                      <span>Total Amount :</span>
-                      <span>&#8377;{{waitingApprovalOrder.order.order_total_amount  | number:'1.2-2'}}</span>
-                    </div>
-                    <div class="buttons">
-                      <button style="background-color: #198754!important" >Approve</button>
-                      
-                      <button>Cancel</button>
-                    </div>
-                  </div>
-                </div>     
-                <!-- Add more cards here -->
-              </div>
+          <div class="summary-line">
+            <span>Current Fridge Stock:</span>
+            <strong class="gold-text">{{ selectedStockForRefill.counter_stock }} {{ selectedStockForRefill.unit }}</strong>
+          </div>
+          <div class="summary-line">
+            <span>Available in Warehouse:</span>
+            <strong>{{ selectedStockForRefill.warehouse_stock }} {{ selectedStockForRefill.unit }}</strong>
           </div>
         </div>
-      
-      
-        
+
+        <div class="form-group mb-3">
+          <label for="refillQtyInput">Quantity to Transfer into Fridge:</label>
+          <input 
+            type="number" 
+            id="refillQtyInput" 
+            [(ngModel)]="refillQuantity" 
+            class="form-control-custom" 
+            placeholder="e.g. 80" 
+            min="1" 
+            [max]="selectedStockForRefill.warehouse_stock" />
+          <small class="form-hint">
+            New Fridge Total: 
+            <strong>{{ (selectedStockForRefill.counter_stock + (refillQuantity || 0)) }} {{ selectedStockForRefill.unit }}</strong>
+          </small>
+        </div>
+
+        <div class="form-group mb-3">
+          <label for="refillStaffInput">Staff / Waiter Name:</label>
+          <input 
+            type="text" 
+            id="refillStaffInput" 
+            [(ngModel)]="refillStaffName" 
+            class="form-control-custom" 
+            placeholder="e.g. Waiter Suresh" />
+        </div>
+
+        <div class="form-group mb-3">
+          <label for="refillNotesInput">Notes / Reason (Optional):</label>
+          <input 
+            type="text" 
+            id="refillNotesInput" 
+            [(ngModel)]="refillNotes" 
+            class="form-control-custom" 
+            placeholder="e.g. Morning fridge load to 100" />
+        </div>
       </div>
-  
-      <!-- tab 1 ending -->
-  
+
+      <div class="modal-footer">
+        <button type="button" class="btn-cancel" (click)="closeRefillModal()">Cancel</button>
+        <button 
+          type="button" 
+          class="btn-primary-gold" 
+          (click)="submitRefill()" 
+          [disabled]="actionLoading || refillQuantity <= 0">
+          <i class="bi bi-arrow-right-circle-fill"></i> Confirm Transfer
+        </button>
       </div>
-      <div *ngIf="selectedTab === 'Accepted_order'" >
-  
-  
-  
-  
-  
-        <div class="container" data-aos="fade-up">
-  
-          <div class="section-title" style="padding-top: 1em;">
-            <h2>Approved</h2>
-            <div  style="display: flex; flex-direction: row;" class="refresh">
-              <p>Approved orders</p>
-              <div class="buttons" style="margin: 0px; padding: 3px 9px 0px 16px;">
-                <button style=" background-color: #d49b3b; color: #11100e;" >Refresh</button>
-                <button style=" background-color: #d49b3b; color: #11100e;" >show c</button>
-                <button style=" background-color: #d49b3b; color: #11100e;"    >orders</button>
-              </div>
-            
-            </div>
-           
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL: ADD BULK INWARD (Vendor -> Warehouse) -->
+  <!-- ========================================================================= -->
+  <div class="modal-overlay" *ngIf="showInwardModal">
+    <div class="modal-card glass-modal">
+      <div class="modal-header">
+        <h3><i class="bi bi-truck gold-text me-2"></i>Receive Bulk Stock from Vendor</h3>
+        <button type="button" class="modal-close" (click)="closeInwardModal()">×</button>
+      </div>
+
+      <div class="modal-body" *ngIf="selectedStockForInward">
+        <div class="modal-item-summary">
+          <div class="summary-line">
+            <span>Item:</span>
+            <strong>{{ selectedStockForInward.item_name }}</strong>
           </div>
-      
-      
-          <div  data-aos="fade-up" data-aos-delay="100">
-                
-      <div  #expandedDiv   *ngFor="let entry of ApprovedOrderListMap | keyvalue" class="expand_border" >
-        <div class="expand-container"  >
+          <div class="summary-line">
+            <span>Current Warehouse Stock:</span>
+            <strong>{{ selectedStockForInward.warehouse_stock }} {{ selectedStockForInward.unit }}</strong>
+          </div>
+        </div>
+
+        <div class="form-group mb-3">
+          <label for="inwardQtyInput">Bulk Quantity Received:</label>
+          <input 
+            type="number" 
+            id="inwardQtyInput" 
+            [(ngModel)]="inwardQuantity" 
+            class="form-control-custom" 
+            placeholder="e.g. 20000" 
+            min="1" />
+          <small class="form-hint">
+            New Warehouse Reserve: 
+            <strong>{{ (selectedStockForInward.warehouse_stock + (inwardQuantity || 0)) }} {{ selectedStockForInward.unit }}</strong>
+          </small>
+        </div>
+
+        <div class="form-group mb-3">
+          <label for="inwardStaffInput">Received By (Staff / Manager):</label>
+          <input 
+            type="text" 
+            id="inwardStaffInput" 
+            [(ngModel)]="inwardStaffName" 
+            class="form-control-custom" 
+            placeholder="e.g. Manager Rajesh" />
+        </div>
+
+        <div class="form-group mb-3">
+          <label for="inwardNotesInput">Vendor / Invoice Reference:</label>
+          <input 
+            type="text" 
+            id="inwardNotesInput" 
+            [(ngModel)]="inwardNotes" 
+            class="form-control-custom" 
+            placeholder="e.g. Vendor Bisleri Bill #1042" />
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-cancel" (click)="closeInwardModal()">Cancel</button>
+        <button 
+          type="button" 
+          class="btn-primary-gold" 
+          (click)="submitInward()" 
+          [disabled]="actionLoading || inwardQuantity <= 0">
+          <i class="bi bi-box-seam"></i> Inward to Warehouse
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL: REGISTER NEW TRACKED ITEM -->
+  <!-- ========================================================================= -->
+  <div class="modal-overlay" *ngIf="showAddItemModal">
+    <div class="modal-card glass-modal">
+      <div class="modal-header">
+        <h3><i class="bi bi-plus-circle-fill gold-text me-2"></i>Register New Stock Item</h3>
+        <button type="button" class="modal-close" (click)="closeAddItemModal()">×</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="form-group mb-3">
+          <label for="newItemNameInput">Item Name (Exact match to POS menu item):</label>
+          <input 
+            type="text" 
+            id="newItemNameInput" 
+            [(ngModel)]="newItem.item_name" 
+            class="form-control-custom" 
+            placeholder="e.g. Diet Coke 330ml" />
+        </div>
+
+        <div class="form-group mb-3">
+          <label for="newItemUnitSelect">Unit of Measurement:</label>
+          <select id="newItemUnitSelect" [(ngModel)]="newItem.unit" class="form-control-custom">
+            <option value="pcs">pcs (Pieces / Bottles / Cans)</option>
+            <option value="cans">cans</option>
+            <option value="liters">liters</option>
+            <option value="kg">kg</option>
+            <option value="boxes">boxes</option>
+          </select>
+        </div>
+
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <label for="newWhStockInput">Initial Warehouse:</label>
+            <input 
+              type="number" 
+              id="newWhStockInput" 
+              [(ngModel)]="newItem.warehouse_stock" 
+              class="form-control-custom" 
+              placeholder="0" />
+          </div>
+          <div class="col-6">
+            <label for="newCounterStockInput">Initial Fridge:</label>
+            <input 
+              type="number" 
+              id="newCounterStockInput" 
+              [(ngModel)]="newItem.counter_stock" 
+              class="form-control-custom" 
+              placeholder="0" />
+          </div>
+        </div>
+
+        <div class="form-group mb-3">
+          <label for="newReorderInput">Reorder Alert Level:</label>
+          <input 
+            type="number" 
+            id="newReorderInput" 
+            [(ngModel)]="newItem.reorder_level" 
+            class="form-control-custom" 
+            placeholder="50" />
+        </div>
+
+        <div class="form-group mb-3">
+          <label for="newItemStaffInput">Staff Name:</label>
+          <input 
+            type="text" 
+            id="newItemStaffInput" 
+            [(ngModel)]="newItemStaffName" 
+            class="form-control-custom" 
+            placeholder="Staff name" />
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-cancel" (click)="closeAddItemModal()">Cancel</button>
+        <button 
+          type="button" 
+          class="btn-primary-gold" 
+          (click)="submitNewItem()" 
+          [disabled]="actionLoading || !newItem.item_name.trim()">
+          <i class="bi bi-check-lg"></i> Register Item
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL: CONFIRM EXISTING OPENING STOCK -->
+  <!-- ========================================================================= -->
+  <div class="modal-overlay" *ngIf="showConfirmExistingModal">
+    <div class="modal-card glass-modal confirm-stock-modal">
+      <div class="modal-header">
+        <h3><i class="bi bi-check2-circle text-success me-2"></i>Confirm Today's Stock</h3>
+        <button type="button" class="modal-close" (click)="closeConfirmExistingModal()">×</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="confirm-intro-alert">
+          <i class="bi bi-info-circle-fill"></i>
           <div>
-            <p class="table-num" > Table: {{ entry.key }}</p>
-          </div>
-          <div> 
-            <div class="buttons" style="margin: 0px;">
-              <button style="background-color: #198754!important; margin: auto;" >Checkout</button>
-            </div>
-          </div>
-      
-         
-        </div>
-  
-            <div class="col-lg-12 d-flex justify-content-center order-container"  [ngClass]="{'expanded': entry.value[0].order.isExpanded}">
-              <div class="card-container"  >
-  
-  
-        <div class="card" *ngFor="let waitingApprovalOrder of entry.value">
-          <div class="content">
-           <div class="table">
-            <a  style=" font-family: sans-serif !important; font-size: x-large; ">T: {{waitingApprovalOrder.order.table_no}}</a>
-            <a  style=" font-family: sans-serif !important; font-size: x-large; color: #cda45e;"> {{waitingApprovalOrder.order.id}}</a>
-           </div>
-           
-  
-            <div style="text-align: center;">
-              <a  style=" font-family: sans-serif !important; font-size: x-large; color: #cda45e; ">Items</a>
-             </div>
-             <div style="text-align: center;">
-              <a  style=" font-family: sans-serif !important; font-size: medium; color: #ffc107; ">{{waitingApprovalOrder.order.order_created_time}}</a>
-             </div>
-             <hr>
-            <ul  class="item-list">
-              <li *ngFor="let waitingApprovalOrderItem of waitingApprovalOrder.orderItems">
-                <div style="display: flex;
-                place-content: space-between;">
-                  <a> {{waitingApprovalOrderItem.item_name}} </a>
-                  <a> {{waitingApprovalOrderItem.item_cost}} </a>
-                  <a> {{waitingApprovalOrderItem.item_quantity }} </a>
-                </div>
-                
-              </li>
-            </ul>
-            <hr>
-  
-            <div class= "total">
-              <span>Total Amount :</span>
-              <span>&#8377;{{waitingApprovalOrder.order.order_total_amount  | number:'1.2-2'}}</span>
-            </div>
-          
-          </div>
-        </div>     
-      </div>
-              
-                <!-- Add more cards here -->
-              </div>
+            <strong>No Warehouse Refill Needed Today?</strong>
+            <p class="mb-0">This will record today's opening stock using the current Fridge / Counter balances and carry them forward for today's orders.</p>
           </div>
         </div>
-      
-      
-        
+
+        <div class="confirm-stocks-preview-list">
+          <div class="preview-item-row" *ngFor="let s of stocks">
+            <div class="preview-item-info">
+              <span class="preview-item-name">{{ s.item_name }}</span>
+              <span class="preview-item-unit">{{ s.unit }}</span>
+            </div>
+            <div class="preview-item-badge">
+              <i class="bi bi-snow2 me-1"></i>
+              <strong>{{ s.counter_stock }}</strong> in Fridge
+            </div>
+          </div>
+        </div>
+
+        <div class="confirm-staff-note">
+          <i class="bi bi-person-badge-fill text-gold me-1"></i>
+          <span>Confirmed by: <strong>{{ currentStaffName }}</strong></span>
+        </div>
       </div>
-  
-  
+
+      <div class="modal-footer">
+        <button type="button" class="btn-cancel" (click)="closeConfirmExistingModal()">Cancel</button>
+        <button 
+          type="button" 
+          class="btn-action btn-confirm-stock" 
+          (click)="submitConfirmExistingStock()" 
+          [disabled]="actionLoading">
+          <i class="bi bi-check2-circle"></i>
+          <span>Confirm & Start Day</span>
+        </button>
       </div>
-      <div *ngIf="selectedTab === 'tab3'" >Content for Tab 3</div>
     </div>
-    
-      </section>
-  
+  </div>
+</div>

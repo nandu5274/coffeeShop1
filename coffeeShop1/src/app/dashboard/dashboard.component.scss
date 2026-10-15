@@ -1193,6 +1193,48 @@ $text-muted: rgba(255, 255, 255, 0.6);
   animation: tabFadeIn 0.35s ease-out forwards;
 }
 
+.stock-analytics-wrap {
+  color: #f4ede4;
+
+  .text-muted {
+    color: #c7bcb0 !important;
+  }
+
+  small {
+    color: #c7bcb0;
+  }
+
+  .table-dark {
+    --bs-table-bg: transparent;
+    --bs-table-striped-bg: rgba(255, 255, 255, 0.03);
+    --bs-table-hover-bg: rgba(205, 164, 94, 0.08);
+    color: #f4ede4;
+
+    th {
+      color: #cda45e !important;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      border-bottom: 2px solid rgba(205, 164, 94, 0.35);
+    }
+
+    td {
+      border-color: rgba(205, 164, 94, 0.12);
+      vertical-align: middle;
+    }
+  }
+
+  .form-select {
+    background-color: #161410 !important;
+    color: #f4ede4 !important;
+    border-color: rgba(205, 164, 94, 0.45) !important;
+
+    option {
+      background-color: #161410;
+      color: #f4ede4;
+    }
+  }
+}
+
 @keyframes tabFadeIn {
   from {
     opacity: 0;
