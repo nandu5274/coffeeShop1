@@ -758,3 +758,199 @@ transform: translateX(0);
     grid-column: span 2;
   }
 }
+
+/* ==========================================================================
+   MORNING STOCK ALERT BANNER & QUICK ACCESS BUTTON
+   ========================================================================== */
+.morning-stock-banner {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 32px);
+  max-width: 960px;
+  z-index: 1050;
+  background: linear-gradient(135deg, rgba(28, 20, 10, 0.96), rgba(16, 12, 8, 0.98));
+  border: 1.5px solid rgba(205, 164, 94, 0.65);
+  border-radius: 12px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.75), 0 0 20px rgba(205, 164, 94, 0.25);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: bannerSlideDown 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  padding: 10px 16px;
+
+  .stock-banner-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .stock-banner-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+    min-width: 260px;
+  }
+
+  .stock-banner-icon-badge {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: rgba(205, 164, 94, 0.15);
+    border: 1px solid rgba(205, 164, 94, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #cda45e;
+    font-size: 1.25rem;
+    flex-shrink: 0;
+  }
+
+  .stock-banner-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .stock-banner-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+
+    strong {
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+  }
+
+  .stock-tag {
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: #cda45e;
+    color: #0c0b09;
+    text-transform: uppercase;
+  }
+
+  .stock-banner-sub {
+    margin: 0;
+    color: #c7bcb0;
+    font-size: 0.8rem;
+    line-height: 1.3;
+  }
+
+  .stock-banner-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .btn-stock-refill-now {
+    background: linear-gradient(135deg, #cda45e, #b8860b);
+    color: #0c0b09;
+    font-weight: 700;
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    transition: transform 0.2s, box-shadow 0.2s;
+    white-space: nowrap;
+
+    &:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 14px rgba(205, 164, 94, 0.5);
+    }
+  }
+
+  .btn-stock-dismiss {
+    background: rgba(255, 255, 255, 0.08);
+    color: #c7bcb0;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    transition: background 0.2s, color 0.2s;
+    white-space: nowrap;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+    }
+  }
+}
+
+@keyframes bannerSlideDown {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -20px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.btn-stock-quick {
+  background-color: #d49b3b;
+  color: #11100e;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.2s, box-shadow 0.2s;
+
+  &:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(212, 155, 59, 0.4);
+  }
+
+  &.stock-pending-alert {
+    border-color: #ffc107 !important;
+    animation: stockPulse 2s infinite ease-in-out;
+  }
+
+  .stock-alert-dot {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: #dc3545;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid #000;
+    box-shadow: 0 0 8px rgba(220, 53, 69, 0.85);
+  }
+}
+
+@keyframes stockPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(205, 164, 94, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(205, 164, 94, 0);
+  }
+}
+

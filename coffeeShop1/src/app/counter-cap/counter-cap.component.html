@@ -21,7 +21,36 @@
   </div>
 </div>
 
-<div  *ngIf="loggedIn" class="three-column-layout"> 
+<div *ngIf="loggedIn">
+  <!-- Morning Stock Refill Prompt Banner -->
+  <div class="morning-stock-banner" *ngIf="showStockPrompt && !isTodayStockDone">
+    <div class="stock-banner-inner">
+      <div class="stock-banner-left">
+        <div class="stock-banner-icon-badge">
+          <i class="bi bi-snow2"></i>
+        </div>
+        <div class="stock-banner-text">
+          <div class="stock-banner-heading">
+            <span class="stock-tag">MORNING INVENTORY CHECK</span>
+            <strong>Today's Fridge Stock Not Refilled / Confirmed</strong>
+          </div>
+          <p class="stock-banner-sub">
+            Opening fridge inventory has not been recorded for today. Refill fridge from warehouse or confirm current stock to track daily usage.
+          </p>
+        </div>
+      </div>
+      <div class="stock-banner-right">
+        <button type="button" class="btn-stock-refill-now" (click)="goToStockPortal()">
+          <i class="bi bi-box-arrow-up-right me-1"></i> Refill / Confirm Now
+        </button>
+        <button type="button" class="btn-stock-dismiss" (click)="dismissStockPrompt()" title="Dismiss for now">
+          <i class="bi bi-x-lg me-1"></i> Later
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="three-column-layout"> 
 
 
 <section id="menu" class="menu section-bg" style="overflow: scroll; background: black;">
@@ -42,6 +71,10 @@
               <button style=" background-color: #d49b3b; color: #11100e;" (click) = "GenerateMemberShip()">Member Ship</button>
               <button style=" background-color: #d49b3b; color: #11100e;" (click) = "getProfileDetails()">Profile</button>
               <button style=" background-color: #d49b3b; color: #11100e;" (click) = "refreshOrder()">Refresh</button>
+              <button class="btn-stock-quick" [class.stock-pending-alert]="!isTodayStockDone" (click)="goToStockPortal()" title="Inventory & Fridge Stock">
+                <i class="bi bi-box-seam me-1"></i> Stock
+                <span *ngIf="!isTodayStockDone" class="stock-alert-dot" title="Morning stock check needed">!</span>
+              </button>
 
               <!-- <button style=" background-color: #d49b3b; color: #11100e;" (click) = "openModal('d')">show c</button> -->
             
@@ -147,6 +180,10 @@
               <!-- <button style=" background-color: #d49b3b; color: #11100e;" (click) = "openModal('d')">show c</button> -->
               <button style=" background-color: #d49b3b; color: #11100e;" (click) = "GenerateMemberShip()">Member Ship</button>
               <button style=" background-color: #d49b3b; color: #11100e;"    (click)="toggleModal(); $event.stopPropagation()">orders</button>
+              <button class="btn-stock-quick" [class.stock-pending-alert]="!isTodayStockDone" (click)="goToStockPortal()" title="Inventory & Fridge Stock">
+                <i class="bi bi-box-seam me-1"></i> Stock
+                <span *ngIf="!isTodayStockDone" class="stock-alert-dot" title="Morning stock check needed">!</span>
+              </button>
 
             </div>
           
@@ -640,3 +677,4 @@ transition: 0.3s;">close</button>
   
   
   </div>
+</div>

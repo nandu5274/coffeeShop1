@@ -132,6 +132,18 @@ $color-blue: #3498db;
   transition: all 0.25s ease;
   border: 1px solid transparent;
 
+  &.btn-back-pos {
+    background: rgba(205, 164, 94, 0.12);
+    border-color: rgba(205, 164, 94, 0.4);
+    color: #e5c58a;
+    &:hover {
+      background: rgba(205, 164, 94, 0.25);
+      border-color: #cda45e;
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(205, 164, 94, 0.35);
+    }
+  }
+
   &.btn-refresh {
     background: rgba(255, 255, 255, 0.05);
     border-color: rgba(255, 255, 255, 0.15);

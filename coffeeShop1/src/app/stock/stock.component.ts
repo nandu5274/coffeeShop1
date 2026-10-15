@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { Router } from '@angular/router';
 import { StockService, StockItem, DailyStockLog, StockEntry } from '../service/stock.service';
 import { GraphqlService } from '../service/graphql.service';
 
@@ -72,8 +73,17 @@ export class StockComponent implements OnInit {
 
   constructor(
     public stockService: StockService,
-    private graphqlService: GraphqlService
+    private graphqlService: GraphqlService,
+    private router: Router
   ) {}
+
+  goBackToOrders(): void {
+    if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      this.router.navigate(['/counter']);
+    }
+  }
 
   ngOnInit(): void {
     this.checkExistingLogin();

@@ -20,6 +20,7 @@ import { CustomerService } from '../service/customer.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DeliveryHistoryService } from '../service/delivery-history.service';
 import { WhatsappNotifyService } from '../service/whatsapp-notify.service';
+import { StockService } from '../service/stock.service';
 import { firstValueFrom } from 'rxjs';
 
 
@@ -53,6 +54,8 @@ export class CaptainPageComponent implements AfterViewInit {
   showBellmsgAlert = false;
   isConnected = false;
   bell_msg = "";
+  isTodayStockDone: boolean = true;
+  showStockPrompt: boolean = false;
   orderSideNotifications: Array<{
     uid: string;
     orderId: string;
@@ -68,7 +71,8 @@ export class CaptainPageComponent implements AfterViewInit {
   constructor(private webSocketService: WebSocketService, private datePipe: DatePipe, private timerService: TimerService,
     private dropboxService: DropboxService, private graphqlService: GraphqlService,private customerService: CustomerService, 
     private sharedService: SharedService, private router: Router,  private route: ActivatedRoute, private cdr: ChangeDetectorRef,
-    private deliveryHistory: DeliveryHistoryService, private whatsappNotify: WhatsappNotifyService) {
+    private deliveryHistory: DeliveryHistoryService, private whatsappNotify: WhatsappNotifyService,
+    private stockService: StockService) {
     this.initializePushNotifications();
     this.sound = new Howl({
       src: ['assets/audio/order_waiting.mp3'],
@@ -111,7 +115,10 @@ export class CaptainPageComponent implements AfterViewInit {
 
 
     console.log("caption")
-    this.loginCap()
+    this.loginCap();
+    if (this.loggedIn) {
+      this.checkMorningStockStatus();
+    }
   }
 
   sendMessageToWebSocket(msg: any) {
@@ -705,6 +712,7 @@ export class CaptainPageComponent implements AfterViewInit {
 
   refreshOrder() {
     this.getUpdatedApprovalWaitingOrders();
+    this.checkMorningStockStatus();
   }
 
 
@@ -1042,6 +1050,7 @@ export class CaptainPageComponent implements AfterViewInit {
   }
 
   refreshApprovedOrder() {
+    this.checkMorningStockStatus();
     if (USE_DATABASE) {
       this.getUpdatedApprovedOrdersDb();
     } else {
@@ -1546,9 +1555,47 @@ export class CaptainPageComponent implements AfterViewInit {
     if (status) {
       // Refresh waiter name after successful login so new orders store employee
       this.loginCap();
+      this.checkMorningStockStatus();
     } else {
       this.employee_name = '';
     }
+  }
+
+  checkMorningStockStatus(): void {
+    if (!this.loggedIn) return;
+    const today = this.stockService.getTodayDateString();
+    const dismissed = sessionStorage.getItem('dismissed_stock_prompt_' + today);
+    this.stockService.checkTodayStockStatus().subscribe({
+      next: (isDone: boolean) => {
+        this.isTodayStockDone = isDone;
+        if (!isDone && !dismissed) {
+          this.showStockPrompt = true;
+        } else {
+          this.showStockPrompt = false;
+        }
+      },
+      error: (err: any) => {
+        console.error('Error checking morning stock status:', err);
+      }
+    });
+  }
+
+  dismissStockPrompt(): void {
+    this.showStockPrompt = false;
+    const today = this.stockService.getTodayDateString();
+    sessionStorage.setItem('dismissed_stock_prompt_' + today, 'true');
+  }
+
+  goToStockPortal(): void {
+    if (this.employee_name) {
+      const sessionPayload = {
+        user_name: this.employee_name,
+        login_time: new Date().toISOString()
+      };
+      sessionStorage.setItem('stock_user', btoa(JSON.stringify(sessionPayload)));
+      localStorage.setItem('kubera_staff_name', this.employee_name);
+    }
+    this.router.navigate(['/stock']);
   }
   loginCap() {
     let localStorageData = localStorage.getItem("cap_user");
