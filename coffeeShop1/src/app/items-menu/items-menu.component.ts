@@ -35,6 +35,30 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit {
   chefSplItems: any[] = [];
 
   ngOnInit(): void {
+    const urlParams = new URLSearchParams(window.location.search);
+    const tableParam = urlParams.get('table') || urlParams.get('table_no');
+    const placeParam = urlParams.get('tablePlace') || urlParams.get('table_place');
+    const isCapParam = urlParams.get('isCap') || urlParams.get('cap');
+    const customerNumParam = urlParams.get('customer_number');
+    const customerNameParam = urlParams.get('tableCustomerName');
+
+    if (isCapParam === 'true') {
+      sessionStorage.setItem('isCap', 'true');
+      sessionStorage.removeItem('order_mode');
+      if (tableParam) sessionStorage.setItem('table', tableParam);
+      if (placeParam) sessionStorage.setItem('tablePlace', placeParam);
+      if (customerNumParam) sessionStorage.setItem('customer_number', customerNumParam);
+      if (customerNameParam) sessionStorage.setItem('tableCustomerName', customerNameParam);
+      sessionStorage.setItem('tableSet', '1');
+      this.sharedService.setShowMenuFlag(true);
+      this.showMenu = true;
+      this.showCourse = true;
+    } else if (sessionStorage.getItem('tableSet') === '1') {
+      this.sharedService.setShowMenuFlag(true);
+      this.showMenu = true;
+      this.showCourse = true;
+    }
+
     this.useRemoteMenuData = true;
     this.populateMenuList();
     this.sharedService.getIsLoginFlag().subscribe((data) => {
@@ -192,7 +216,11 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit {
   }
 
   goToCap(): void {
-    this.router.navigate(['/cap']);
+    if (window.opener && !window.opener.closed) {
+      window.close();
+    } else {
+      this.router.navigate(['/cap']);
+    }
   }
 
   triggerScrollHintNudge() {
@@ -485,16 +513,14 @@ onFlavourChange() {
   private processMenuData(menuData: any): void {
 
     setTimeout(() => {
-      this.showMenu = this.sharedService.getShowMenuFlagData();
-      this.showCourse = this.sharedService.getShowMenuFlagData();
+      const isTableSet = sessionStorage.getItem('tableSet') === '1' || sessionStorage.getItem('isCap') === 'true';
+      this.showMenu = isTableSet || this.sharedService.getShowMenuFlagData();
+      this.showCourse = isTableSet || this.sharedService.getShowMenuFlagData();
 
       this.sharedService.getShowMenuFlagDataObservable().subscribe((data) => {
         this.showMenu = data;
         this.showCourse = data;
       })
-
-
-
     })
 
       setTimeout(() => {

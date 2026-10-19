@@ -17,7 +17,22 @@
         "build": {
           "builder": "@angular-devkit/build-angular:browser",
           "options": {
-            "allowedCommonJsDependencies": ["crypto"], 
+            "allowedCommonJsDependencies": [
+              "buffer",
+              "canvg",
+              "core-js",
+              "crypto",
+              "crypto-js",
+              "howler",
+              "html2canvas",
+              "jspdf",
+              "leaflet",
+              "papaparse",
+              "qrcode",
+              "raf",
+              "rgbcolor",
+              "tesseract.js"
+            ], 
             "outputPath": "dist/cofeeshop1",
             "index": "src/index.html",
             "main": "src/main.ts",

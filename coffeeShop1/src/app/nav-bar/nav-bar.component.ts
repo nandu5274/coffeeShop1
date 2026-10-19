@@ -104,6 +104,7 @@ ngOnInit(){
   this.showSpinner = true
   const tableParam = queryParams['table'] ?? queryParams['table_no'];
   const placeParam = queryParams['tablePlace'] ?? queryParams['table_place'];
+  const isCapParam = queryParams['isCap'] ?? queryParams['cap'];
   const tableSet = sessionStorage.getItem('tableSet')
 
   if (tableParam != undefined && tableParam !== null && String(tableParam).trim() !== '') {
@@ -113,7 +114,23 @@ ngOnInit(){
       }
       sessionStorage.setItem('tableSet', '1');
 
-      if (SELF_ORDERING_ENABLED) {
+      if (isCapParam === 'true' || sessionStorage.getItem('isCap') === 'true') {
+        sessionStorage.setItem('isCap', 'true');
+        sessionStorage.removeItem('order_mode');
+        this.isCap = 'true';
+        this.diable_login_btn = true;
+        if (queryParams['customer_number']) {
+          sessionStorage.setItem('customer_number', String(queryParams['customer_number']).trim());
+        }
+        if (queryParams['tableCustomerName']) {
+          sessionStorage.setItem('tableCustomerName', String(queryParams['tableCustomerName']).trim());
+        }
+        this.showMenu = true;
+        this.sharedService.setShowMenuFlag(true);
+        if (!this.router.url.includes('/menu')) {
+          this.router.navigate(['/menu'], { queryParamsHandling: 'preserve', fragment: 'menu' });
+        }
+      } else if (SELF_ORDERING_ENABLED) {
         sessionStorage.setItem('order_mode', 'self');
         sessionStorage.removeItem('isCap');
         sessionStorage.removeItem('hasSeenMenuDemo');
@@ -134,6 +151,10 @@ ngOnInit(){
   } else if (tableSet == '1') {
       this.showMenu = true;
       this.sharedService.setShowMenuFlag(true);
+      this.isCap = sessionStorage.getItem('isCap');
+      if (this.isCap === 'true') {
+        this.diable_login_btn = true;
+      }
       if (sessionStorage.getItem('order_mode') === 'self' && !SELF_ORDERING_ENABLED) {
         sessionStorage.removeItem('order_mode');
       }

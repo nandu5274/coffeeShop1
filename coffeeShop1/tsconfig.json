@@ -4,7 +4,8 @@
     "skipLibCheck": true,
     "paths":{
       "crypto":["node_modules/crypto-browserify"],
-      "stream":["node_modules/stream-browserify"]
+      "stream":["node_modules/stream-browserify"],
+      "vm":["src/app/common/empty-shim.ts"]
     },
     "baseUrl": "./",
     "outDir": "./dist/out-tsc",

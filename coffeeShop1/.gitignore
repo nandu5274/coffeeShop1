@@ -1,5 +1,6 @@
 node_modules/
 node_modules*
+*.nosync
 /.angular/cache
 dist/
 table-qrs/

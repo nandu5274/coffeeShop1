@@ -1384,7 +1384,8 @@ body.light-mode {
 #header {
   z-index: 10002 !important;
 }
-.modal {
+.modal,
+.modal-overlay {
   z-index: 120000 !important;
 }
 app-nav-bar {

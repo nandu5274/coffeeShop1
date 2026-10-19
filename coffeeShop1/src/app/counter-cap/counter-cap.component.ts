@@ -725,35 +725,87 @@ export class CounterCapComponent implements AfterViewInit {
   }
 
   openMenuPage() {
-    sessionStorage.setItem('table', this.tableNumber);
-    sessionStorage.setItem('tablePlace', this.tablePlace);
-    sessionStorage.setItem('tableCustomerName', this.tableCustomerName);
+    sessionStorage.setItem('table', String(this.tableNumber));
+    sessionStorage.setItem('tablePlace', String(this.tablePlace || ''));
+    if (this.tableCustomerName) {
+      sessionStorage.setItem('tableCustomerName', String(this.tableCustomerName));
+    }
     sessionStorage.setItem('tableSet', '1');
     sessionStorage.setItem('isCap', 'true');
     if (sessionStorage.getItem('order_mode') === 'self') {
       sessionStorage.removeItem('order_mode');
     }
-    this.sharedService.setShowMenuFlag(1)
-    this.sharedService.navigateToMenu('menu');
+    this.sharedService.setShowMenuFlag(1);
+
+    const queryParams: any = {
+      table: this.tableNumber,
+      tablePlace: this.tablePlace || '',
+      isCap: 'true'
+    };
+    if (this.tableCustomerName) {
+      queryParams['tableCustomerName'] = this.tableCustomerName;
+    }
+
+    const tree = this.router.createUrlTree(['/menu'], { queryParams, fragment: 'menu' });
+    let url = this.router.serializeUrl(tree);
+    if (window.location.pathname.includes('/coffeeShop1')) {
+      url = '/coffeeShop1' + url;
+    }
+
+    window.open(url, '_blank');
+    this.closeOrderMenuModal();
   }
 
-  openExistingMenuPage(data:any) {
-    sessionStorage.removeItem('table')
-    sessionStorage.removeItem('tableSet')
-    sessionStorage.removeItem('tablePlace')
-    sessionStorage.removeItem('customer_number')
-    
-    sessionStorage.setItem('table', data[0].order.table_no);
-    sessionStorage.setItem('tablePlace', data[0].order.table_place ?? '');
-    const latestCustomerNumber = data.find((obj: any) => obj.order.customer_number !== "")?.order.customer_number || "";
-    sessionStorage.setItem('customer_number',latestCustomerNumber);
+  openExistingMenuPage(data: any) {
+    if (!data || !data[0] || !data[0].order) {
+      return;
+    }
+
+    const tableNo = data[0].order.table_no;
+    const tablePlace = data[0].order.table_place ?? '';
+    const latestCustomerNumber = data.find((obj: any) => obj.order && obj.order.customer_number !== "")?.order?.customer_number || "";
+    const customerName = data.find((obj: any) => obj.order && obj.order.customer_name)?.order?.customer_name || '';
+
+    sessionStorage.removeItem('table');
+    sessionStorage.removeItem('tableSet');
+    sessionStorage.removeItem('tablePlace');
+    sessionStorage.removeItem('customer_number');
+    sessionStorage.removeItem('tableCustomerName');
+
+    sessionStorage.setItem('table', String(tableNo));
+    sessionStorage.setItem('tablePlace', String(tablePlace));
+    if (latestCustomerNumber) {
+      sessionStorage.setItem('customer_number', String(latestCustomerNumber));
+    }
+    if (customerName) {
+      sessionStorage.setItem('tableCustomerName', String(customerName));
+    }
     sessionStorage.setItem('tableSet', '1');
     sessionStorage.setItem('isCap', 'true');
     if (sessionStorage.getItem('order_mode') === 'self') {
       sessionStorage.removeItem('order_mode');
     }
-    this.sharedService.setShowMenuFlag(1)
-    this.sharedService.navigateToMenu('menu');
+    this.sharedService.setShowMenuFlag(1);
+
+    const queryParams: any = {
+      table: tableNo,
+      tablePlace: tablePlace,
+      isCap: 'true'
+    };
+    if (latestCustomerNumber) {
+      queryParams['customer_number'] = latestCustomerNumber;
+    }
+    if (customerName) {
+      queryParams['tableCustomerName'] = customerName;
+    }
+
+    const tree = this.router.createUrlTree(['/menu'], { queryParams, fragment: 'menu' });
+    let url = this.router.serializeUrl(tree);
+    if (window.location.pathname.includes('/coffeeShop1')) {
+      url = '/coffeeShop1' + url;
+    }
+
+    window.open(url, '_blank');
   }
 
 
