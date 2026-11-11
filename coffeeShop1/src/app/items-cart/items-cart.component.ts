@@ -16,7 +16,8 @@ import {
   DELIVERY_TABLE_PLACE,
   RESTAURANT_LAT,
   RESTAURANT_LNG,
-  SELF_ORDERING_ENABLED
+  SELF_ORDERING_ENABLED,
+  USE_DATABASE
 } from '../common/constanst';
 import { deliveryDisplayTableNo, deliveryOrderTableNoInt } from '../common/delivery.utils';
 import { DeliveryHistoryService } from '../service/delivery-history.service';
@@ -389,14 +390,26 @@ export class ItemsCartComponent implements OnInit, OnDestroy {
 
    console.log("orderTableData", JSON.stringify(orderTableData))
    this.orderProcessingStatus.emit('processing')
-  this.graphqlService.saveDataAndLink(orderTableData);
-  if (this.orderResponseSubscription) {
-    this.orderResponseSubscription.unsubscribe();
-  }
-  this.orderResponseSubscription = this.sharedService.getOrderProcessingResponseObservable().subscribe((data) => {
-    this.responseDto = data;
-    this.sentOrderStatus(csvOrderTableData, csvOrderItemsTableData, isDelivery);
-  });
+
+   if (!USE_DATABASE) {
+     const localOrderId = Math.floor(Date.now() / 1000);
+     this.generateAndUploadToApprovalWaiting(
+       csvOrderTableData,
+       csvOrderItemsTableData,
+       localOrderId,
+       rdm_order_ref_id
+     );
+     return;
+   }
+
+   this.graphqlService.saveDataAndLink(orderTableData);
+   if (this.orderResponseSubscription) {
+     this.orderResponseSubscription.unsubscribe();
+   }
+   this.orderResponseSubscription = this.sharedService.getOrderProcessingResponseObservable().subscribe((data) => {
+     this.responseDto = data;
+     this.sentOrderStatus(csvOrderTableData, csvOrderItemsTableData, isDelivery);
+   });
   
   //this.generateAndUploadCSV(csvOrderTableData, csvOrderItemsTableData)
   }
@@ -545,25 +558,49 @@ export class ItemsCartComponent implements OnInit, OnDestroy {
     const orderItemTableDataListCsv = this.objectsToCsv2(orderItemTableDataList);
     const orderTableCsvData  = csvOrderTableDataCsv +"\n" +orderItemTableDataListCsv
 
+    const handleDropboxSuccess = (response: any) => {
+      console.log('File uploaded to Dropbox successfully:', response);
+      if (!USE_DATABASE) {
+        const mockResponse: any = {
+          status: 'success',
+          message: 'approval',
+          data: {
+            data: {
+              insert_kubera_order_one: {
+                id: id,
+                order_ref_id: order_ref_id,
+                table_no: csvOrderTableData.table_no,
+                order_total_amount: csvOrderTableData.order_total_amount
+              }
+            }
+          }
+        };
+        this.responseDto = mockResponse;
+        this.orderProcessingStatus.emit('success');
+        sessionStorage.setItem('orderSuccessItem', btoa(JSON.stringify(mockResponse)));
+        this.orderingResponse.emit(mockResponse);
+        sessionStorage.removeItem('cartDataList');
+        try {
+          this.webSocketService.send('approval');
+        } catch (e) {
+          console.warn('WS approval notify failed', e);
+        }
+      }
+      this.sendOrderForApproval(JSON.stringify(this.responseDto || { id, order_ref_id }));
+    };
 
     this.dropboxService.uploadFile(orderTableFilePath, orderTableCsvData).then((response:any) => {
-
-      console.log('File uploaded:', response);
-      this.sendOrderForApproval(JSON.stringify(this.responseDto))
-
+      handleDropboxSuccess(response);
     }).catch((error) => {
       this.dropboxService.updateFile(orderTableFilePath, orderTableCsvData).then((response:any) => {
-        this.sendOrderForApproval(JSON.stringify(this.responseDto));
-        console.log('File updated:', response);
-      }).catch((error) => {
-        
-        console.error('Error uploading file:', error);
+        handleDropboxSuccess(response);
+      }).catch((uploadError) => {
+        console.error('Error uploading/updating file in Dropbox:', uploadError);
+        if (!USE_DATABASE) {
+          this.orderProcessingStatus.emit('error');
+        }
       });
-      
-      console.error('Error uploading file:', error);
     });
-
-  
   }
 
   sendOrderForApproval(id:any){
