@@ -456,9 +456,25 @@ export class CounterCapComponent implements AfterViewInit {
     }
 
     if (USE_DATABASE) {
+      const pendingOrder = (this.ApprovalOrderList || []).find(
+        (o: any) => Number(o?.order?.id) === Number(id)
+      );
       this.graphqlService.updateOrderStatus(Number(id), 'Approved').subscribe(
         (dbRes: any) => {
           console.log('DB updateOrderStatus response:', dbRes);
+          if (pendingOrder && pendingOrder.orderItems && pendingOrder.orderItems.length > 0) {
+            this.stockService.deductStockForOrderItems(
+              id,
+              order_ref_id,
+              pendingOrder.orderItems,
+              'Counter'
+            ).subscribe({
+              next: (deductRes) => {
+                console.log('Stock deduction result for counter order', order_ref_id, deductRes);
+              },
+              error: (err) => console.warn('Counter stock auto-deduction error (ignored):', err)
+            });
+          }
           this.sendMessageToWebSocket(`kitchen:${id}`);
           setTimeout(() => {
             this.refreshOrder();

@@ -49,6 +49,8 @@ export class CaptainPageComponent implements AfterViewInit {
   orderItemsStatusList: any = [];
   orderItemsStatusLisRes: any;
   orderItemsStatus: any = {};
+  orderDetailsSearchQuery: string = '';
+  orderDetailsStatusFilter: 'ALL' | 'progress' | 'Done' | 'delivery' = 'ALL';
   ApprovedOrderListMap!: Map<string, SingleFileOrderDto[]>;
   popmessgae: any = ""
   showBellmsgAlert = false;
@@ -749,6 +751,19 @@ export class CaptainPageComponent implements AfterViewInit {
           await this.syncDeliverySideEffects(Number(id), 'Approved', 'Café confirmed — preparing your order');
           if (pendingOrder) {
             this.pushApprovedOrderNotification(pendingOrder);
+            if (pendingOrder.orderItems && pendingOrder.orderItems.length > 0) {
+              this.stockService.deductStockForOrderItems(
+                id,
+                order_ref_id,
+                pendingOrder.orderItems,
+                this.employee_name || 'Captain'
+              ).subscribe({
+                next: (deductRes) => {
+                  console.log('Stock deduction result for order', order_ref_id, deductRes);
+                },
+                error: (err) => console.warn('Stock auto-deduction error (ignored):', err)
+              });
+            }
           }
           this.sendMessageToWebSocket(`kitchen:${id}`);
           setTimeout(() => {
@@ -1050,9 +1065,19 @@ export class CaptainPageComponent implements AfterViewInit {
     void this.refreshDeliveryPaymentStatuses(combined);
   }
   refreshOrderStatus() {
-    this.showSpinner = true
-    this.getOrderItemStatus(this.ApprovedOrderList)
-
+    this.showSpinner = true;
+    if (USE_DATABASE) {
+      this.syncActiveOrdersDb(() => {
+        this.getOrderItemStatus(this.ApprovedOrderList);
+        this.showSpinner = false;
+        this.cdr.detectChanges();
+      });
+    } else {
+      this.getUpdatedApprovedOrders();
+      this.getOrderItemStatus(this.ApprovedOrderList);
+      this.showSpinner = false;
+      this.cdr.detectChanges();
+    }
   }
 
   refreshApprovedOrder() {
@@ -1440,12 +1465,17 @@ export class CaptainPageComponent implements AfterViewInit {
         if (!item || !item.order) return null;
         return {
           id: item.order.id,
+          order_ref_id: item.order.order_ref_id,
           table_no: item.order.table_no,
           table_place: item.order.table_place,
           created_at: item.order.order_created_time,
           order_status: item.order.order_status,
           employee: item.order.employee,
           comments: item.order.comments,
+          customer_name: item.order.customer_name || '',
+          customer_number: item.order.customer_number || '',
+          is_delivery: this.isOnlineDeliveryOrder(item.order),
+          table_label: this.orderTableLabel(item.order),
           order_items: (item.orderItems || []).map((oi: any) => ({
             id: oi.id,
             item_name: oi.item_name,
@@ -1458,6 +1488,126 @@ export class CaptainPageComponent implements AfterViewInit {
     } else {
       this.orderItemsStatusList = [];
     }
+  }
+
+  setOrderDetailsStatusFilter(filter: 'ALL' | 'progress' | 'Done' | 'delivery'): void {
+    this.orderDetailsStatusFilter = filter;
+  }
+
+  clearOrderDetailsSearch(): void {
+    this.orderDetailsSearchQuery = '';
+  }
+
+  clearAllOrderDetailsFilters(): void {
+    this.orderDetailsSearchQuery = '';
+    this.orderDetailsStatusFilter = 'ALL';
+  }
+
+  get totalOrderDetailsCount(): number {
+    return this.orderItemsStatusList?.length || 0;
+  }
+
+  get progressOrderDetailsCount(): number {
+    if (!this.orderItemsStatusList) return 0;
+    return this.orderItemsStatusList.filter((order: any) =>
+      (order?.order_items || []).some((item: any) => item.status === 'progress')
+    ).length;
+  }
+
+  get doneOrderDetailsCount(): number {
+    if (!this.orderItemsStatusList) return 0;
+    return this.orderItemsStatusList.filter((order: any) =>
+      (order?.order_items || []).length > 0 &&
+      (order?.order_items || []).every((item: any) => item.status === 'Done')
+    ).length;
+  }
+
+  get deliveryOrderDetailsCount(): number {
+    if (!this.orderItemsStatusList) return 0;
+    return this.orderItemsStatusList.filter((order: any) =>
+      this.isOnlineDeliveryOrder(order) || order?.is_delivery
+    ).length;
+  }
+
+  get filteredOrderItemsStatusList(): any[] {
+    if (!this.orderItemsStatusList || this.orderItemsStatusList.length === 0) {
+      return [];
+    }
+
+    let list = this.orderItemsStatusList;
+
+    // Filter by quick status chip
+    if (this.orderDetailsStatusFilter === 'progress') {
+      list = list.filter((order: any) =>
+        (order?.order_items || []).some((item: any) => item.status === 'progress')
+      );
+    } else if (this.orderDetailsStatusFilter === 'Done') {
+      list = list.filter((order: any) =>
+        (order?.order_items || []).length > 0 &&
+        (order?.order_items || []).every((item: any) => item.status === 'Done')
+      );
+    } else if (this.orderDetailsStatusFilter === 'delivery') {
+      list = list.filter((order: any) =>
+        this.isOnlineDeliveryOrder(order) || order?.is_delivery
+      );
+    }
+
+    const rawQuery = (this.orderDetailsSearchQuery || '').trim().toLowerCase();
+    if (!rawQuery) {
+      return list;
+    }
+
+    const queryTokens = rawQuery.split(/\s+/).filter(t => t.length > 0);
+
+    return list.filter((order: any) => {
+      if (!order) return false;
+
+      const orderId = String(order.id || '');
+      const orderRef = String(order.order_ref_id || '');
+      const tableNo = String(order.table_no ?? '');
+      const tablePlace = String(order.table_place || '');
+      const tableLabel = String(order.table_label || '');
+      const employee = String(order.employee || '');
+      const customerName = String(order.customer_name || '');
+      const customerNum = String(order.customer_number || '');
+      const comments = String(order.comments || '');
+      const orderStatus = String(order.order_status || '');
+
+      const itemsText = (order.order_items || [])
+        .map((item: any) => `${item?.item_name || ''} ${item?.status || ''}`)
+        .join(' ');
+
+      const combinedSearchableText = [
+        orderId,
+        `#${orderId}`,
+        orderRef,
+        tableNo,
+        tablePlace,
+        tableLabel,
+        `table ${tableNo}`,
+        `table: ${tableNo}`,
+        employee,
+        customerName,
+        customerNum,
+        comments,
+        orderStatus,
+        itemsText
+      ].join(' ').toLowerCase();
+
+      return queryTokens.every(token => combinedSearchableText.includes(token));
+    });
+  }
+
+  isItemSearchMatch(itemName: string): boolean {
+    const rawQuery = (this.orderDetailsSearchQuery || '').trim().toLowerCase();
+    if (!rawQuery || !itemName) return false;
+    const name = String(itemName).toLowerCase();
+    const queryTokens = rawQuery.split(/\s+/).filter(t => t.length > 0);
+    return queryTokens.some(token => name.includes(token));
+  }
+
+  trackByOrderId(index: number, order: any): any {
+    return order?.id || index;
   }
 
   updateOrderItem(orderItem: any, Status: any) {
@@ -1542,6 +1692,9 @@ export class CaptainPageComponent implements AfterViewInit {
     console.log('toggleModal() triggered. Previous state of showOrderModal:', this.showOrderModal);
     this.showOrderModal = !this.showOrderModal;
     console.log('toggleModal() triggered. New state of showOrderModal:', this.showOrderModal);
+    if (this.showOrderModal && this.ApprovedOrderList && this.ApprovedOrderList.length > 0) {
+      this.getOrderItemStatus(this.ApprovedOrderList);
+    }
     this.toggleBodyScroll(this.showOrderModal);
     this.cdr.detectChanges();
   }

@@ -655,113 +655,227 @@
 
 
 <div [class.show]="showOrderModal" class="backdrop" (click)="toggleModal(); $event.stopPropagation()"></div>
-<div [class.show]="showOrderModal" class="right-modal">
-  <div class="cart-header" style="    cursor: pointer;
-  display: flex;
-  justify-content: space-between;">
-    <div class="cart-header-title" style="font-size: xx-large; color: #ffffff; display: flex; align-items: center; gap: 10px;">
-      Order Details
-      <button class="btn-glass-gold" style="font-size: large;" (click)="refreshOrderStatus()">Refresh</button>
-    </div>
-
-    <a (click)="toggleModal(); $event.stopPropagation()" class="prepare-btn cart-close-btn"> X </a>
-  </div>
-  <div>
-    <div *ngFor="let order of orderItemsStatusList">
-      <div class="drawer-order-card">
-        <div style="    display: flex;
-  justify-content: space-between;
-  margin: 0.5em 0em;">
-          <a>
-            Table : {{order.table_place}} {{order.table_no}}
-          </a>
-
-          <a>
-            created : {{order.created_at}}
-          </a>
-
-          <a>
-            order no : {{order.id}}
-          </a>
-
-        </div>
-
-        <div style="    display: flex;
-  justify-content: space-between;
-  margin: 0.5em 0em 0em 0em">
-          <button class="btn-glass-success" style="padding: 5px 20px; margin: 1px 10px;"
-            (click)=showInvoice(order)>Print</button>
-          <a style="      align-self: center; margin: 1px 10px;">
-            Status : {{order.order_status}}
-          </a>
-          <a style="border-radius: 25px;
-    padding: 0px 7px;
-    background: black;
-    align-content: center;
-    color: #ffffff;">
-            👨‍💼 {{order.employee || 'Unknown'}}
-          </a>
-          <div style="align-self: center;">
-            <p style="
-      margin: 0px;"> {{ order.created_at | timeAgo: timer$ }}</p>
-          </div>
-
-        </div>
-
-
-
-
-
+<div [class.show]="showOrderModal" class="right-modal" (click)="$event.stopPropagation()">
+  <!-- Sticky Header & Search Area -->
+  <div class="drawer-header-section">
+    <div class="cart-header">
+      <div class="cart-header-title">
+        <i class="bi bi-receipt-cutoff text-gold"></i>
+        <span>Order Details</span>
+        <button type="button" class="btn-glass-gold btn-refresh-sm" (click)="refreshOrderStatus()" title="Refresh orders">
+          <i class="bi bi-arrow-clockwise" [class.spin]="showSpinner"></i> Refresh
+        </button>
       </div>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Item Name</th>
-            <th>Item Quantity</th>
-
-            <th>Item Status</th>
-            <th>Update</th>
-            <th>PickUp</th>
-            <th>Cancel</th>
-            <!-- Add more headers as needed -->
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngFor="let item of order.order_items">
-            <td>{{ item.item_name }}</td>
-            <td>{{ item.item_quantity }}</td>
-
-            <td [ngClass]="getStatusClass(item.status)">{{ item.status}}</td>
-
-            <td>
-              <div *ngIf="item.status === 'progress'">
-                <button class="btn-glass-success" (click)="updateOrderItem(item,'Done')">Done</button>
-              </div>
-            </td>
-            <td>
-              <div *ngIf="item.status === 'progress'">
-                <button class="btn-glass-success" (click)="pickupOrder(item,'Done',order.table_no)">Pick</button>
-              </div>
-            </td>
-
-
-            <td>
-              <div *ngIf="item.status === 'progress'">
-                <button class="btn-glass-danger" (click)="updateOrderItem(item,'Cancel')">Cancel</button>
-              </div>
-            </td>
-            <!-- Add more data cells as needed -->
-          </tr>
-        </tbody>
-      </table>
+      <button type="button" (click)="toggleModal(); $event.stopPropagation()" class="drawer-close-btn" aria-label="Close">
+        <i class="bi bi-x-lg"></i>
+      </button>
     </div>
 
+    <!-- Search Input & Filters -->
+    <div class="drawer-search-wrap">
+      <div class="drawer-search-box">
+        <i class="bi bi-search search-icon"></i>
+        <input
+          type="text"
+          class="drawer-search-input"
+          placeholder="Search by order #, table, item, waiter, phone..."
+          [(ngModel)]="orderDetailsSearchQuery"
+          (click)="$event.stopPropagation()"
+          aria-label="Search order details"
+        />
+        <button
+          type="button"
+          *ngIf="orderDetailsSearchQuery"
+          class="btn-search-clear"
+          (click)="clearOrderDetailsSearch(); $event.stopPropagation()"
+          title="Clear search"
+          aria-label="Clear search"
+        >
+          <i class="bi bi-x-circle-fill"></i>
+        </button>
+      </div>
+
+      <div class="drawer-filter-bar">
+        <div class="filter-chips">
+          <button
+            type="button"
+            class="filter-chip"
+            [class.active]="orderDetailsStatusFilter === 'ALL'"
+            (click)="setOrderDetailsStatusFilter('ALL'); $event.stopPropagation()"
+          >
+            All <span class="chip-count">{{ totalOrderDetailsCount }}</span>
+          </button>
+          <button
+            type="button"
+            class="filter-chip chip-progress"
+            [class.active]="orderDetailsStatusFilter === 'progress'"
+            (click)="setOrderDetailsStatusFilter('progress'); $event.stopPropagation()"
+          >
+            In Progress <span class="chip-count">{{ progressOrderDetailsCount }}</span>
+          </button>
+          <button
+            type="button"
+            class="filter-chip chip-done"
+            [class.active]="orderDetailsStatusFilter === 'Done'"
+            (click)="setOrderDetailsStatusFilter('Done'); $event.stopPropagation()"
+          >
+            Done <span class="chip-count">{{ doneOrderDetailsCount }}</span>
+          </button>
+          <button
+            type="button"
+            class="filter-chip chip-delivery"
+            *ngIf="deliveryOrderDetailsCount > 0"
+            [class.active]="orderDetailsStatusFilter === 'delivery'"
+            (click)="setOrderDetailsStatusFilter('delivery'); $event.stopPropagation()"
+          >
+            Delivery <span class="chip-count">{{ deliveryOrderDetailsCount }}</span>
+          </button>
+        </div>
+
+        <div class="search-results-info" *ngIf="orderDetailsSearchQuery || orderDetailsStatusFilter !== 'ALL'">
+          <span>Showing <strong>{{ filteredOrderItemsStatusList.length }}</strong> of {{ totalOrderDetailsCount }}</span>
+          <button type="button" class="btn-clear-all" (click)="clearAllOrderDetailsFilters(); $event.stopPropagation()">
+            Reset
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scrollable Orders List Content -->
+  <div class="drawer-content-section">
+    <!-- Empty State -->
+    <div class="drawer-empty-state" *ngIf="filteredOrderItemsStatusList.length === 0">
+      <div class="empty-icon-wrap">
+        <i class="bi" [ngClass]="(orderDetailsSearchQuery || orderDetailsStatusFilter !== 'ALL') ? 'bi-search' : 'bi-inbox'"></i>
+      </div>
+      <h4 *ngIf="orderDetailsSearchQuery || orderDetailsStatusFilter !== 'ALL'">No matching orders found</h4>
+      <h4 *ngIf="!orderDetailsSearchQuery && orderDetailsStatusFilter === 'ALL'">No accepted orders</h4>
+      <p *ngIf="orderDetailsSearchQuery">
+        No orders match "<strong>{{ orderDetailsSearchQuery }}</strong>". Try searching by order #, table name, waiter, or item.
+      </p>
+      <p *ngIf="!orderDetailsSearchQuery && orderDetailsStatusFilter !== 'ALL'">
+        No orders currently match the selected status filter.
+      </p>
+      <p *ngIf="!orderDetailsSearchQuery && orderDetailsStatusFilter === 'ALL'">
+        No accepted orders have been loaded yet. Click Refresh to sync.
+      </p>
+      <div class="empty-actions">
+        <button
+          *ngIf="orderDetailsSearchQuery || orderDetailsStatusFilter !== 'ALL'"
+          type="button"
+          class="btn-glass-gold"
+          (click)="clearAllOrderDetailsFilters()"
+        >
+          <i class="bi bi-x-circle me-1"></i> Clear Filters
+        </button>
+        <button
+          type="button"
+          class="btn-glass-gold"
+          (click)="refreshOrderStatus()"
+        >
+          <i class="bi bi-arrow-clockwise me-1"></i> Refresh Orders
+        </button>
+      </div>
+    </div>
+
+    <!-- Order Items Cards -->
+    <div *ngFor="let order of filteredOrderItemsStatusList; trackBy: trackByOrderId" class="drawer-order-entry">
+      <div class="drawer-order-card" [class.drawer-delivery-card]="order.is_delivery">
+        <div class="drawer-card-top-row">
+          <div class="drawer-card-loc">
+            <span class="loc-badge-mini" [class.delivery]="order.is_delivery">
+              {{ order.is_delivery ? '🛵 Delivery' : '📍 Table' }}
+            </span>
+            <strong class="loc-text">{{ order.is_delivery ? (order.table_label || 'Delivery') : (order.table_place + ' ' + order.table_no) }}</strong>
+          </div>
+
+          <div class="drawer-card-meta-right">
+            <span class="drawer-time-badge" title="Created at {{ order.created_at }}">
+              <i class="bi bi-clock me-1"></i>{{ order.created_at }}
+            </span>
+            <span class="drawer-order-id">#{{ order.id }}</span>
+          </div>
+        </div>
+
+        <!-- Optional phone or notes row -->
+        <div class="drawer-card-sub-row" *ngIf="order.customer_number || order.comments || order.customer_name">
+          <span *ngIf="order.customer_number" class="drawer-phone">
+            <i class="bi bi-telephone-fill me-1 text-gold"></i>{{ order.customer_number }}
+            <small *ngIf="order.customer_name" class="drawer-cust-name">({{ order.customer_name }})</small>
+          </span>
+          <span *ngIf="order.comments" class="drawer-note" title="{{ order.comments }}">
+            <i class="bi bi-chat-text-fill me-1 text-gold"></i>"{{ order.comments }}"
+          </span>
+        </div>
+
+        <div class="drawer-card-action-row">
+          <div class="drawer-action-left">
+            <button class="btn-glass-success btn-print-mini" (click)="showInvoice(order)">
+              <i class="bi bi-printer me-1"></i> Print
+            </button>
+            <span class="drawer-status-pill" [class.status-pill-approved]="order.order_status === 'Approved'">
+              {{ order.order_status }}
+            </span>
+          </div>
+
+          <div class="drawer-action-right">
+            <span class="drawer-waiter-badge">
+              👨‍💼 {{ order.employee || 'Unknown' }}
+            </span>
+            <span class="drawer-time-ago">
+              {{ order.created_at | timeAgo: timer$ }}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer-table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Item Name</th>
+              <th class="text-center">Qty</th>
+              <th class="text-center">Status</th>
+              <th class="text-center">Update</th>
+              <th class="text-center">PickUp</th>
+              <th class="text-center">Cancel</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let item of order.order_items" [class.item-highlight-match]="isItemSearchMatch(item.item_name)">
+              <td class="drawer-item-name-cell">
+                <span class="item-name-text">{{ item.item_name }}</span>
+                <span *ngIf="isItemSearchMatch(item.item_name)" class="match-badge">Matched</span>
+              </td>
+              <td class="text-center">{{ item.item_quantity }}</td>
+
+              <td class="text-center" [ngClass]="getStatusClass(item.status)">{{ item.status }}</td>
+
+              <td class="text-center">
+                <div *ngIf="item.status === 'progress'">
+                  <button class="btn-glass-success" (click)="updateOrderItem(item, 'Done')">Done</button>
+                </div>
+              </td>
+              <td class="text-center">
+                <div *ngIf="item.status === 'progress'">
+                  <button class="btn-glass-success" (click)="pickupOrder(item, 'Done', order.table_no)">Pick</button>
+                </div>
+              </td>
+
+              <td class="text-center">
+                <div *ngIf="item.status === 'progress'">
+                  <button class="btn-glass-danger" (click)="updateOrderItem(item, 'Cancel')">Cancel</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </div>
-
-
-
 
 <div class="popup-overlay" *ngIf="iskotPopupOpen" (click)="closePopup()">
   <div class="popup-content" (click)="$event.stopPropagation()">

@@ -1,8 +1,22 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
-import { map, catchError } from 'rxjs/operators';
-import { STOCKS_GRAPHQL_API, STOCKS_GRAPHQL_KEY } from '../common/constanst';
+import { map, catchError, switchMap } from 'rxjs/operators';
+import { 
+  STOCKS_GRAPHQL_API, 
+  STOCKS_GRAPHQL_KEY, 
+  KUBERA_ACCOUNT_MENU_GRAPHQL_QUERY_API, 
+  KUBERA_ACCOUNT_MENU_GRAPHQL_KEY,
+  UPSTASH_REDIS_REST_URL,
+  UPSTASH_REDIS_REST_TOKEN,
+  ENABLE_REDIS_CACHE
+} from '../common/constanst';
+
+export interface MenuItemSummary {
+  name: string;
+  category: string;
+  cost?: number;
+}
 
 export interface StockItem {
   id: number;
@@ -12,6 +26,22 @@ export interface StockItem {
   counter_stock: number;
   reorder_level: number;
   updated_at: string;
+}
+
+export interface RecipeIngredient {
+  id?: number;
+  menu_item_name: string;
+  stock_item_name: string;
+  quantity_required: number;
+  unit: string;
+  notes?: string;
+  created_at?: string;
+}
+
+export interface DeductionResult {
+  order_ref: string;
+  deducted: { item_name: string; deducted: number; remaining?: number; success: boolean }[];
+  skipped: { item_name: string; reason: string; success: boolean }[];
 }
 
 export interface DailyStockLog {
@@ -41,6 +71,7 @@ export interface StockEntry {
 })
 export class StockService {
   private apiUrl = STOCKS_GRAPHQL_API;
+  private queryApiUrl = STOCKS_GRAPHQL_API.replace('/v1/graphql', '/v2/query');
   private adminSecret = STOCKS_GRAPHQL_KEY;
 
   constructor(private http: HttpClient) {}
@@ -470,5 +501,400 @@ export class StockService {
       }
     `;
     return this.postGraphQL(query, { id: logId, actualCount });
+  }
+
+  // ------------------------------------------------------------------------------
+  // RECIPES & AUTOMATED STOCK DEDUCTION
+  // ------------------------------------------------------------------------------
+
+  private postSql<T = any>(sql: string): Observable<T> {
+    const body = {
+      type: 'run_sql',
+      args: {
+        source: 'cafe kubera stocks',
+        sql
+      }
+    };
+    return this.http.post<any>(this.queryApiUrl, body, { headers: this.getHeaders() }).pipe(
+      map((response) => {
+        if (response.error) {
+          throw new Error(response.error || 'SQL Execution Error');
+        }
+        return response;
+      })
+    );
+  }
+
+  /**
+   * Fetches all registered recipe ingredients
+   */
+  getRecipeIngredients(): Observable<RecipeIngredient[]> {
+    const query = `
+      query GetRecipeIngredients {
+        kubera_recipe_ingredients(order_by: [{menu_item_name: asc}, {stock_item_name: asc}]) {
+          id
+          menu_item_name
+          stock_item_name
+          quantity_required
+          unit
+          notes
+          created_at
+        }
+      }
+    `;
+    return this.postGraphQL(query).pipe(
+      map((data) => (data?.kubera_recipe_ingredients || []).map((r: any) => ({
+        ...r,
+        quantity_required: parseFloat(r.quantity_required) || 0
+      }))),
+      catchError((err) => {
+        console.warn('Error fetching recipe ingredients:', err);
+        return of([]);
+      })
+    );
+  }
+
+  /**
+   * Fetches recipe ingredients for a list of menu item names
+   */
+  getRecipesForMenuItems(menuItemNames: string[]): Observable<RecipeIngredient[]> {
+    if (!menuItemNames || menuItemNames.length === 0) return of([]);
+    const query = `
+      query GetRecipesForItems($menuItems: [String!]!) {
+        kubera_recipe_ingredients(where: {menu_item_name: {_in: $menuItems}}) {
+          id
+          menu_item_name
+          stock_item_name
+          quantity_required
+          unit
+          notes
+        }
+      }
+    `;
+    return this.postGraphQL(query, { menuItems: menuItemNames }).pipe(
+      map((data) => (data?.kubera_recipe_ingredients || []).map((r: any) => ({
+        ...r,
+        quantity_required: parseFloat(r.quantity_required) || 0
+      }))),
+      catchError((err) => {
+        console.warn('Error fetching recipes for items:', err);
+        return of([]);
+      })
+    );
+  }
+
+  /**
+   * Saves or replaces recipe ingredients for a given menu item
+   */
+  saveRecipeIngredients(
+    menuItemName: string,
+    ingredients: { stock_item_name: string; quantity_required: number; unit?: string; notes?: string }[]
+  ): Observable<any> {
+    const trimmedName = (menuItemName || '').trim();
+    if (!trimmedName) return of(null);
+
+    const query = `
+      mutation ReplaceRecipeIngredients(
+        $menuItemName: String!,
+        $objects: [kubera_recipe_ingredients_insert_input!]!
+      ) {
+        delete_kubera_recipe_ingredients(where: {menu_item_name: {_eq: $menuItemName}}) {
+          affected_rows
+        }
+        insert_kubera_recipe_ingredients(objects: $objects) {
+          affected_rows
+          returning {
+            id
+            menu_item_name
+            stock_item_name
+            quantity_required
+            unit
+          }
+        }
+      }
+    `;
+    const objects = (ingredients || [])
+      .filter((i) => i.stock_item_name && i.quantity_required > 0)
+      .map((i) => ({
+        menu_item_name: trimmedName,
+        stock_item_name: i.stock_item_name.trim(),
+        quantity_required: Number(i.quantity_required) || 1,
+        unit: i.unit || 'pcs',
+        notes: i.notes || ''
+      }));
+
+    return this.postGraphQL(query, { menuItemName: trimmedName, objects });
+  }
+
+  /**
+   * Deletes all recipe ingredients for a menu item
+   */
+  deleteRecipeForMenuItem(menuItemName: string): Observable<any> {
+    const trimmedName = (menuItemName || '').trim();
+    if (!trimmedName) return of(null);
+    const query = `
+      mutation DeleteRecipe($menuItemName: String!) {
+        delete_kubera_recipe_ingredients(where: {menu_item_name: {_eq: $menuItemName}}) {
+          affected_rows
+        }
+      }
+    `;
+    return this.postGraphQL(query, { menuItemName: trimmedName });
+  }
+
+  /**
+   * Fetches menu catalog from Upstash Redis cache (fast 0ms cache hit).
+   */
+  private fetchRedisMenuData(): Observable<any> {
+    if (!ENABLE_REDIS_CACHE) {
+      return of(null);
+    }
+    const headers = new HttpHeaders({
+      'Authorization': `Bearer ${UPSTASH_REDIS_REST_TOKEN}`,
+      'Content-Type': 'application/json'
+    });
+    return this.http.post<any>(UPSTASH_REDIS_REST_URL, ['GET', 'menu_data'], { headers }).pipe(
+      map((response) => {
+        if (response && response.result) {
+          try {
+            return JSON.parse(response.result);
+          } catch (e) {
+            console.warn('Failed to parse Redis menu cache JSON:', e);
+          }
+        }
+        return null;
+      }),
+      catchError((err) => {
+        console.warn('Redis menu cache lookup error (falling back to Hasura):', err);
+        return of(null);
+      })
+    );
+  }
+
+  /**
+   * Caches raw menu data in Redis asynchronously for future fast hits.
+   */
+  private setRedisMenuData(menuData: any): void {
+    if (!ENABLE_REDIS_CACHE || !menuData) return;
+    const headers = new HttpHeaders({
+      'Authorization': `Bearer ${UPSTASH_REDIS_REST_TOKEN}`,
+      'Content-Type': 'application/json'
+    });
+    this.http.post<any>(
+      UPSTASH_REDIS_REST_URL, 
+      ['SET', 'menu_data', JSON.stringify(menuData)], 
+      { headers }
+    ).subscribe({
+      next: () => console.log('Menu catalog cached in Redis successfully.'),
+      error: (e) => console.warn('Failed to update Redis menu cache:', e)
+    });
+  }
+
+  /**
+   * Parses menu structure into a flat, sorted array of MenuItemSummary.
+   */
+  private parseMenuItems(response: any): MenuItemSummary[] {
+    const rawMenu = response?.menu_json_mv?.[0]?.menu_json?.menu || response?.menu || [];
+    const items: MenuItemSummary[] = [];
+    const seen = new Set<string>();
+
+    if (Array.isArray(rawMenu)) {
+      rawMenu.forEach((course: any) => {
+        const categoryName = (course?.course?.type || course?.type || 'Other').trim();
+        const courseItems = course?.course?.items || course?.items || [];
+        if (Array.isArray(courseItems)) {
+          courseItems.forEach((it: any) => {
+            const name = (it?.name || '').trim();
+            if (name && !seen.has(name.toLowerCase())) {
+              seen.add(name.toLowerCase());
+              items.push({
+                name,
+                category: categoryName || 'Other',
+                cost: typeof it.cost === 'number' ? it.cost : Number(it.cost) || 0
+              });
+            }
+          });
+        }
+      });
+    }
+
+    return items.sort((a, b) => {
+      if (a.category !== b.category) {
+        return a.category.localeCompare(b.category);
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }
+
+  /**
+   * Fetches the live menu catalog for recipe mapping:
+   * 1. Checks Upstash Redis cache first ('menu_data') for near-instant retrieval.
+   * 2. If Redis cache miss, falls back to Hasura Menu REST API and updates Redis.
+   */
+  getMenuItems(): Observable<MenuItemSummary[]> {
+    return this.fetchRedisMenuData().pipe(
+      switchMap((cached) => {
+        if (cached) {
+          const parsedCached = this.parseMenuItems(cached);
+          if (parsedCached.length > 0) {
+            console.log(`⚡ Retrieved ${parsedCached.length} menu items from Redis cache.`);
+            return of(parsedCached);
+          }
+        }
+
+        console.log('Redis cache miss: fetching menu catalog from Hasura API...');
+        const headers = new HttpHeaders({
+          'Content-Type': 'application/json',
+          'x-hasura-admin-secret': KUBERA_ACCOUNT_MENU_GRAPHQL_KEY
+        });
+
+        return this.http.get<any>(KUBERA_ACCOUNT_MENU_GRAPHQL_QUERY_API, { headers }).pipe(
+          map((response) => {
+            this.setRedisMenuData(response);
+            return this.parseMenuItems(response);
+          }),
+          catchError((err) => {
+            console.error('Error fetching live menu items for recipe mapping:', err);
+            return of([]);
+          })
+        );
+      }),
+      catchError((err) => {
+        console.error('Error in getMenuItems pipeline:', err);
+        return of([]);
+      })
+    );
+  }
+
+  /**
+   * Deducts stock for approved order items:
+   * 1. Resolves recipes: if item has recipe ingredients in kubera_recipe_ingredients,
+   *    expands to raw ingredients (quantity_required * item_quantity).
+   * 2. If no recipe is mapped, falls back to direct 1:1 match with kubera_stocks.
+   * 3. RULE: If an ingredient or item is NOT in kubera_stocks, skips it cleanly and leaves it.
+   *    Only reduces items that ARE in stock.
+   */
+  deductStockForOrderItems(
+    orderId: number | string,
+    orderRefId: string,
+    orderItems: any[],
+    staffName: string = 'Staff'
+  ): Observable<DeductionResult> {
+    const fallbackResult: DeductionResult = {
+      order_ref: String(orderRefId || orderId || ''),
+      deducted: [],
+      skipped: []
+    };
+
+    if (!orderItems || !Array.isArray(orderItems) || orderItems.length === 0) {
+      return of(fallbackResult);
+    }
+
+    const orderItemNames = Array.from(
+      new Set(
+        orderItems
+          .map((i) => (i?.item_name || '').trim())
+          .filter((name) => Boolean(name))
+      )
+    );
+
+    if (orderItemNames.length === 0) {
+      return of(fallbackResult);
+    }
+
+    return this.getRecipesForMenuItems(orderItemNames).pipe(
+      switchMap((recipes) => {
+        // Group recipes by lowercase menu_item_name
+        const recipeMap = new Map<string, RecipeIngredient[]>();
+        recipes.forEach((r) => {
+          const key = r.menu_item_name.toLowerCase().trim();
+          if (!recipeMap.has(key)) recipeMap.set(key, []);
+          recipeMap.get(key)!.push(r);
+        });
+
+        // Collect all target stock items to deduct
+        const itemsToDeductPayload: { stock_item_name: string; quantity: number }[] = [];
+
+        orderItems.forEach((orderItem) => {
+          const rawName = (orderItem?.item_name || '').trim();
+          if (!rawName) return;
+          const key = rawName.toLowerCase();
+          const itemQty = Math.max(1, Number(orderItem.item_quantity) || 1);
+
+          const matchedRecipes = recipeMap.get(key);
+          if (matchedRecipes && matchedRecipes.length > 0) {
+            // Expand to recipe ingredients
+            matchedRecipes.forEach((ing) => {
+              itemsToDeductPayload.push({
+                stock_item_name: ing.stock_item_name,
+                quantity: Number((ing.quantity_required * itemQty).toFixed(3))
+              });
+            });
+          } else {
+            // No recipe: pass item directly (stored procedure checks if in kubera_stocks; if not, skips)
+            itemsToDeductPayload.push({
+              stock_item_name: rawName,
+              quantity: itemQty
+            });
+          }
+        });
+
+        if (itemsToDeductPayload.length === 0) {
+          return of(fallbackResult);
+        }
+
+        // Aggregate identical stock items in the payload
+        const aggregatedMap = new Map<string, number>();
+        itemsToDeductPayload.forEach((entry) => {
+          const name = entry.stock_item_name.trim();
+          aggregatedMap.set(name, (aggregatedMap.get(name) || 0) + entry.quantity);
+        });
+
+        const finalPayload = Array.from(aggregatedMap.entries()).map(([stock_item_name, quantity]) => ({
+          stock_item_name,
+          quantity: Number(quantity.toFixed(3))
+        }));
+
+        const safePayloadJson = JSON.stringify(finalPayload).replace(/'/g, "''");
+        const safeOrderRef = String(orderRefId || orderId || '').replace(/'/g, "''");
+        const safeStaff = String(staffName || 'Staff').replace(/'/g, "''");
+
+        const sql = `
+          SELECT public.deduct_order_stock_items(
+            '${safePayloadJson}'::jsonb,
+            '${safeOrderRef}',
+            '${safeStaff}',
+            CURRENT_DATE
+          );
+        `;
+
+        return this.postSql(sql).pipe(
+          map((res: any) => {
+            const rawTuple = res?.result?.[1]?.[0];
+            if (rawTuple) {
+              try {
+                const parsed = typeof rawTuple === 'string' ? JSON.parse(rawTuple) : rawTuple;
+                return {
+                  order_ref: parsed.order_ref || safeOrderRef,
+                  deducted: parsed.deducted || [],
+                  skipped: parsed.skipped || []
+                } as DeductionResult;
+              } catch (e) {
+                console.warn('Error parsing deduction response:', e);
+              }
+            }
+            return fallbackResult;
+          }),
+          catchError((err) => {
+            console.error('Deduction SQL execution error (ignored to protect order flow):', err);
+            return of(fallbackResult);
+          })
+        );
+      }),
+      catchError((err) => {
+        console.error('Error in deductStockForOrderItems pipeline:', err);
+        return of(fallbackResult);
+      })
+    );
   }
 }

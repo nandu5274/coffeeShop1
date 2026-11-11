@@ -746,6 +746,54 @@
             </div>
           </div>
 
+          <!-- Inventory Recipe Ingredients Section (Edit) -->
+          <div class="form-row-custom">
+            <div class="form-group-custom full-width">
+              <label style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <span><i class="fa fa-cubes gold-icon me-1"></i> Inventory Recipe (Auto-Deduct from Stocks)</span>
+                <button type="button" class="btn-add-opt-small" (click)="addEditRecipeIngredient()">
+                  <i class="fa fa-plus"></i> Add Ingredient
+                </button>
+              </label>
+              
+              <div class="customizations-edit-list">
+                <div *ngFor="let ing of editRecipeIngredients; let idx = index" class="customization-edit-row">
+                  <select 
+                    name="editIngStock_{{idx}}" 
+                    [(ngModel)]="ing.stock_item_name" 
+                    (change)="onEditStockChange(ing)"
+                    class="form-control-custom"
+                    style="flex: 2;"
+                    required
+                  >
+                    <option value="" disabled>-- Select Stock Item --</option>
+                    <option *ngFor="let s of availableStocks" [value]="s.item_name">
+                      {{ s.item_name }} ({{ s.unit }})
+                    </option>
+                  </select>
+                  <input 
+                    type="number" 
+                    name="editIngQty_{{idx}}" 
+                    [(ngModel)]="ing.quantity_required" 
+                    placeholder="Qty per serving" 
+                    class="form-control-custom"
+                    style="flex: 1; min-width: 90px;"
+                    step="any"
+                    min="0.001"
+                    required
+                  />
+                  <span class="badge-unit-pill">{{ ing.unit }}</span>
+                  <button type="button" class="btn-delete-opt" (click)="removeEditRecipeIngredient(idx)">
+                    <i class="fa fa-trash"></i>
+                  </button>
+                </div>
+                <div *ngIf="editRecipeIngredients.length === 0" class="no-options-msg">
+                  No stock ingredients mapped. If item is a direct retail good (e.g. Can, Bottle), system matches 1:1 by item name automatically.
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="modal-footer-custom">
             <button type="button" class="btn-cancel-modal" (click)="closeEditModal()">Cancel</button>
             <button type="submit" class="btn-save-modal">Save Changes</button>
@@ -1030,6 +1078,54 @@
                 </div>
                 <div *ngIf="addCustomizations.length === 0" class="no-options-msg">
                   No customization options defined for this item. Click "Add Option" to create some.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Inventory Recipe Ingredients Section (Add) -->
+          <div class="form-row-custom">
+            <div class="form-group-custom full-width">
+              <label style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <span><i class="fa fa-cubes gold-icon me-1"></i> Inventory Recipe (Auto-Deduct from Stocks)</span>
+                <button type="button" class="btn-add-opt-small" (click)="addAddRecipeIngredient()">
+                  <i class="fa fa-plus"></i> Add Ingredient
+                </button>
+              </label>
+              
+              <div class="customizations-edit-list">
+                <div *ngFor="let ing of addRecipeIngredients; let idx = index" class="customization-edit-row">
+                  <select 
+                    name="addIngStock_{{idx}}" 
+                    [(ngModel)]="ing.stock_item_name" 
+                    (change)="onAddStockChange(ing)"
+                    class="form-control-custom"
+                    style="flex: 2;"
+                    required
+                  >
+                    <option value="" disabled>-- Select Stock Item --</option>
+                    <option *ngFor="let s of availableStocks" [value]="s.item_name">
+                      {{ s.item_name }} ({{ s.unit }})
+                    </option>
+                  </select>
+                  <input 
+                    type="number" 
+                    name="addIngQty_{{idx}}" 
+                    [(ngModel)]="ing.quantity_required" 
+                    placeholder="Qty per serving" 
+                    class="form-control-custom"
+                    style="flex: 1; min-width: 90px;"
+                    step="any"
+                    min="0.001"
+                    required
+                  />
+                  <span class="badge-unit-pill">{{ ing.unit }}</span>
+                  <button type="button" class="btn-delete-opt" (click)="removeAddRecipeIngredient(idx)">
+                    <i class="fa fa-trash"></i>
+                  </button>
+                </div>
+                <div *ngIf="addRecipeIngredients.length === 0" class="no-options-msg">
+                  No stock ingredients mapped. If item is a direct retail good (e.g. Can, Bottle), system matches 1:1 by item name automatically.
                 </div>
               </div>
             </div>

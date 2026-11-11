@@ -119,6 +119,11 @@
         <span>Confirm Existing Stock</span>
       </button>
 
+      <button type="button" class="btn-action btn-recipes" (click)="openRecipeModal()" title="View and configure recipe ingredients">
+        <i class="bi bi-card-checklist"></i>
+        <span>Manage Recipes</span>
+      </button>
+
       <button type="button" class="btn-action btn-primary-gold" (click)="openAddItemModal()">
         <i class="bi bi-plus-lg"></i>
         <span>Add New Item</span>
@@ -126,6 +131,7 @@
     </div>
   </header>
 
+  <!-- Search & Filter Controls -->
   <!-- Search & Filter Controls -->
   <div class="table-controls">
     <div class="search-wrap">
@@ -137,14 +143,152 @@
         class="search-input" />
     </div>
 
-    <div class="staff-tag">
-      <i class="bi bi-person-circle"></i>
-      <span>Active Staff: <strong>{{ currentStaffName }}</strong></span>
+    <div class="controls-right d-flex align-items-center gap-3">
+      <!-- View Mode Switcher: Table / Cards (Default: Table) -->
+      <div class="view-mode-toggle">
+        <button 
+          type="button" 
+          class="btn-view-toggle" 
+          [class.active]="viewMode === 'table'" 
+          (click)="viewMode = 'table'" 
+          title="Switch to Table View">
+          <i class="bi bi-table"></i>
+          <span>Table</span>
+        </button>
+        <button 
+          type="button" 
+          class="btn-view-toggle" 
+          [class.active]="viewMode === 'cards'" 
+          (click)="viewMode = 'cards'" 
+          title="Switch to Cards View">
+          <i class="bi bi-grid-3x3-gap"></i>
+          <span>Cards</span>
+        </button>
+      </div>
+
+      <div class="staff-tag">
+        <i class="bi bi-person-circle"></i>
+        <span>Active Staff: <strong>{{ currentStaffName }}</strong></span>
+      </div>
     </div>
   </div>
 
-  <!-- Items Grid / Cards -->
-  <div class="items-grid">
+  <!-- Table View of Inventory Items -->
+  <div class="stock-table-container glass-card mb-4" *ngIf="viewMode === 'table' && filteredStocks.length > 0">
+    <div class="table-responsive">
+      <table class="custom-stock-table inventory-table">
+        <thead>
+          <tr>
+            <th class="col-item">Item Name</th>
+            <th class="col-unit">Unit</th>
+            <th class="col-status">Status</th>
+            <th class="col-balance text-end">Fridge / Counter</th>
+            <th class="col-balance text-end">Warehouse</th>
+            <th class="col-total text-end">Total Stock</th>
+            <th class="col-activity text-center">Today Sold</th>
+            <th class="col-activity text-center">Today Refilled</th>
+            <th class="col-activity text-center">Morning Opening</th>
+            <th class="col-actions text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let stock of filteredStocks" [class.row-low-stock]="stock.counter_stock <= (stock.reorder_level * 0.2)">
+            <!-- Item Name -->
+            <td class="col-item">
+              <div class="item-name-cell">
+                <span class="stock-name">{{ stock.item_name }}</span>
+              </div>
+            </td>
+
+            <!-- Unit -->
+            <td class="col-unit">
+              <span class="unit-badge">{{ stock.unit }}</span>
+            </td>
+
+            <!-- Status -->
+            <td class="col-status">
+              <span class="status-pill" [class.low-stock]="stock.counter_stock <= (stock.reorder_level * 0.2)">
+                <i class="bi" [ngClass]="stock.counter_stock <= (stock.reorder_level * 0.2) ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill'"></i>
+                {{ stock.counter_stock <= (stock.reorder_level * 0.2) ? 'Low in Fridge' : 'Healthy' }}
+              </span>
+            </td>
+
+            <!-- Fridge / Counter Stock -->
+            <td class="col-balance text-end">
+              <div class="balance-cell counter">
+                <span class="balance-val font-bold gold-text">{{ stock.counter_stock | number:'1.0-2' }}</span>
+                <span class="balance-sub">Available</span>
+              </div>
+            </td>
+
+            <!-- Warehouse Stock -->
+            <td class="col-balance text-end">
+              <div class="balance-cell warehouse">
+                <span class="balance-val font-bold text-white">{{ stock.warehouse_stock | number:'1.0-2' }}</span>
+                <span class="balance-sub">Bulk reserve</span>
+              </div>
+            </td>
+
+            <!-- Total Combined Stock -->
+            <td class="col-total text-end">
+              <span class="total-stock-num font-bold">{{ (stock.counter_stock + stock.warehouse_stock) | number:'1.0-2' }}</span>
+            </td>
+
+            <!-- Today's Activity Columns -->
+            <td class="col-activity text-center">
+              <span *ngIf="getTodayLogForItem(stock.item_name) as tLog">
+                <span class="sold-val font-bold" *ngIf="tLog.sold_quantity > 0">-{{ tLog.sold_quantity | number:'1.0-2' }}</span>
+                <span class="neutral-val" *ngIf="!tLog.sold_quantity || tLog.sold_quantity === 0">0</span>
+              </span>
+              <span class="neutral-dash" *ngIf="!getTodayLogForItem(stock.item_name)">-</span>
+            </td>
+
+            <td class="col-activity text-center">
+              <span *ngIf="getTodayLogForItem(stock.item_name) as tLog">
+                <span class="refill-val font-bold" *ngIf="tLog.transferred_in > 0">+{{ tLog.transferred_in | number:'1.0-2' }}</span>
+                <span class="neutral-val" *ngIf="!tLog.transferred_in || tLog.transferred_in === 0">0</span>
+              </span>
+              <span class="neutral-dash" *ngIf="!getTodayLogForItem(stock.item_name)">-</span>
+            </td>
+
+            <td class="col-activity text-center">
+              <span *ngIf="getTodayLogForItem(stock.item_name) as tLog">
+                <span class="opening-val font-bold">{{ tLog.opening_stock | number:'1.0-2' }}</span>
+              </span>
+              <span class="neutral-dash" *ngIf="!getTodayLogForItem(stock.item_name)">-</span>
+            </td>
+
+            <!-- Quick Action Buttons -->
+            <td class="col-actions text-end">
+              <div class="table-actions d-inline-flex gap-2">
+                <button 
+                  type="button" 
+                  class="btn-table-action btn-refill-sm" 
+                  (click)="openRefillModal(stock)"
+                  [disabled]="stock.warehouse_stock <= 0"
+                  title="Refill Fridge from Warehouse">
+                  <i class="bi bi-box-arrow-in-down-right"></i>
+                  <span>Refill Fridge</span>
+                </button>
+
+                <button 
+                  type="button" 
+                  class="btn-table-action btn-inward-sm" 
+                  (click)="openInwardModal(stock)"
+                  title="Add Vendor Stock">
+                  <i class="bi bi-truck"></i>
+                  <span>Add Vendor Stock</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Items Grid / Cards (shown when viewMode === 'cards') -->
+  <div class="items-grid" *ngIf="viewMode === 'cards' && filteredStocks.length > 0">
     <div class="item-card glass-card" *ngFor="let stock of filteredStocks">
       <div class="card-header">
         <div class="item-title-box">
@@ -500,6 +644,242 @@
           <i class="bi bi-check2-circle"></i>
           <span>Confirm & Start Day</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- MODAL: RECIPE & INGREDIENT MANAGEMENT -->
+  <!-- ========================================================================= -->
+  <div class="modal-overlay" *ngIf="showRecipeModal">
+    <div class="modal-card glass-modal recipe-modal">
+      <div class="modal-header">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-card-checklist gold-text fs-4"></i>
+          <h3 class="m-0">Recipe & Ingredient Management</h3>
+        </div>
+        <button type="button" class="modal-close" (click)="closeRecipeModal()">×</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- MENU ITEMS BROWSER (Loaded from live Menu API) -->
+        <div class="menu-catalog-section mb-4">
+          <div class="menu-catalog-header d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div class="d-flex align-items-center gap-2">
+              <strong class="gold-text"><i class="bi bi-book-half me-1"></i> Live Menu Catalog</strong>
+              <span class="badge-stat total">{{ menuItemsList.length }} Items</span>
+              <span class="badge-stat mapped"><i class="bi bi-check-circle-fill me-1"></i>{{ getMappedDishesCount() }} Mapped</span>
+              <span class="badge-stat unmapped"><i class="bi bi-exclamation-circle-fill me-1"></i>{{ getUnmappedDishesCount() }} Unmapped</span>
+            </div>
+
+            <div class="catalog-tab-filters d-flex gap-1">
+              <button 
+                type="button" 
+                class="tab-chip" 
+                [class.active]="menuFilterTab === 'ALL'" 
+                (click)="menuFilterTab = 'ALL'">
+                All ({{ menuItemsList.length }})
+              </button>
+              <button 
+                type="button" 
+                class="tab-chip chip-unmapped" 
+                [class.active]="menuFilterTab === 'UNMAPPED'" 
+                (click)="menuFilterTab = 'UNMAPPED'">
+                Unmapped ({{ getUnmappedDishesCount() }})
+              </button>
+              <button 
+                type="button" 
+                class="tab-chip chip-mapped" 
+                [class.active]="menuFilterTab === 'MAPPED'" 
+                (click)="menuFilterTab = 'MAPPED'">
+                Mapped ({{ getMappedDishesCount() }})
+              </button>
+            </div>
+          </div>
+
+          <!-- Search & Category Filters -->
+          <div class="menu-catalog-toolbar d-flex gap-2 mb-2">
+            <div class="category-select-wrapper">
+              <select [(ngModel)]="selectedMenuCategory" class="form-control-custom select-category">
+                <option value="ALL">All Categories ({{ menuCategories.length }})</option>
+                <option *ngFor="let cat of menuCategories" [value]="cat">{{ cat }}</option>
+              </select>
+            </div>
+
+            <div class="dish-search-wrapper flex-grow-1">
+              <input 
+                type="text" 
+                [(ngModel)]="menuSearchQuery" 
+                placeholder="Search dish (e.g. Latte, Matcha, Pizza, Burger)..." 
+                class="form-control-custom search-dish-input" />
+            </div>
+
+            <button 
+              type="button" 
+              class="btn-refresh-menu" 
+              (click)="loadMenuItems()" 
+              [title]="'Reload Menu API'">
+              <i class="bi bi-arrow-repeat" [class.spin]="loadingMenu"></i>
+            </button>
+          </div>
+
+          <!-- Dishes Scroll Grid -->
+          <div class="dish-picker-box">
+            <div *ngIf="loadingMenu" class="menu-loading-strip text-center py-3 text-muted">
+              <i class="bi bi-arrow-repeat spin me-2 gold-text"></i> Loading menu items from server...
+            </div>
+
+            <div *ngIf="!loadingMenu && getFilteredMenuCatalog().length === 0" class="no-dish-found text-center py-3 text-muted">
+              <i class="bi bi-search me-1"></i> No menu items match current search or filters.
+            </div>
+
+            <div class="dish-grid" *ngIf="!loadingMenu && getFilteredMenuCatalog().length > 0">
+              <div 
+                *ngFor="let item of getFilteredMenuCatalog()" 
+                class="dish-card" 
+                [class.active]="selectedRecipeMenuItem.toLowerCase() === item.name.toLowerCase()"
+                [class.is-mapped]="isItemMapped(item.name)"
+                (click)="selectDishFromMenu(item.name)">
+                <div class="dish-card-header d-flex justify-content-between align-items-center">
+                  <span class="dish-category">{{ item.category }}</span>
+                  <span class="status-pill" [class.mapped]="isItemMapped(item.name)">
+                    <span *ngIf="isItemMapped(item.name)"><i class="bi bi-check2"></i> Mapped ({{ getMappedIngredientCount(item.name) }})</span>
+                    <span *ngIf="!isItemMapped(item.name)"><i class="bi bi-plus"></i> Map</span>
+                  </span>
+                </div>
+                <div class="dish-name" [title]="item.name">{{ item.name }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recipe Creator / Editor Panel -->
+        <div class="recipe-editor-panel mb-4" id="recipeEditorPanel">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="m-0 gold-text">
+              <i class="bi bi-pencil-square me-1"></i>
+              <span *ngIf="selectedRecipeMenuItem">Recipe for: <strong>{{ selectedRecipeMenuItem }}</strong></span>
+              <span *ngIf="!selectedRecipeMenuItem">Select or Enter Dish to Map</span>
+            </h5>
+            <button 
+              type="button" 
+              class="btn-sm-action" 
+              (click)="startNewRecipe('')" 
+              *ngIf="selectedRecipeMenuItem">
+              <i class="bi bi-x-circle me-1"></i> Clear Selection
+            </button>
+          </div>
+
+          <div class="form-group mb-3">
+            <label for="recipeMenuItemInput">Selected Menu Item / Dish Name:</label>
+            <div class="d-flex gap-2">
+              <input 
+                type="text" 
+                id="recipeMenuItemInput" 
+                list="menuDishesDatalist"
+                [(ngModel)]="selectedRecipeMenuItem" 
+                (change)="startNewRecipe(selectedRecipeMenuItem)"
+                class="form-control-custom flex-grow-1" 
+                placeholder="Click dish above or type dish name (e.g. Hot Latte, Paneer Burger)..." />
+              <datalist id="menuDishesDatalist">
+                <option *ngFor="let it of menuItemsList" [value]="it.name">{{ it.category }}</option>
+              </datalist>
+            </div>
+            <small class="text-muted mt-1 d-block" *ngIf="selectedRecipeMenuItem">
+              Status: 
+              <strong *ngIf="isItemMapped(selectedRecipeMenuItem)" class="text-success">
+                <i class="bi bi-check-circle-fill me-1"></i> Currently mapped with {{ getMappedIngredientCount(selectedRecipeMenuItem) }} ingredient(s).
+              </strong>
+              <strong *ngIf="!isItemMapped(selectedRecipeMenuItem)" class="text-warning">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i> Not mapped yet. Add ingredients below and click Save.
+              </strong>
+            </small>
+          </div>
+
+          <label class="mb-2 d-block">Required Ingredients for 1 serving:</label>
+          <div class="recipe-ingredients-list mb-3">
+            <div *ngFor="let ing of recipeFormIngredients; let idx = index" class="recipe-form-row mb-2">
+              <select 
+                [(ngModel)]="ing.stock_item_name" 
+                (change)="onRecipeStockChange(ing)" 
+                class="form-control-custom select-stock-item">
+                <option value="" disabled>-- Select Stock Item --</option>
+                <option *ngFor="let s of stocks" [value]="s.item_name">
+                  {{ s.item_name }} ({{ s.unit }})
+                </option>
+              </select>
+
+              <input 
+                type="number" 
+                [(ngModel)]="ing.quantity_required" 
+                placeholder="Qty" 
+                class="form-control-custom input-qty" 
+                step="any"
+                min="0.001" />
+
+              <span class="badge-unit">{{ ing.unit }}</span>
+
+              <button type="button" class="btn-del-row" (click)="removeRecipeIngredientRow(idx)" title="Remove ingredient">
+                <i class="bi bi-trash"></i>
+              </button>
+            </div>
+
+            <button type="button" class="btn-add-ing-row" (click)="addRecipeIngredientRow()">
+              <i class="bi bi-plus-circle me-1"></i> Add Another Ingredient
+            </button>
+          </div>
+
+          <div class="d-flex justify-content-end align-items-center pt-2">
+            <button 
+              type="button" 
+              class="btn-primary-gold" 
+              (click)="saveRecipe()" 
+              [disabled]="actionLoading || !selectedRecipeMenuItem.trim()">
+              <i class="bi bi-check-lg me-1"></i> Save Recipe
+            </button>
+          </div>
+        </div>
+
+        <hr class="modal-divider my-4" />
+
+        <!-- Configured Recipes Table / List -->
+        <div class="recipe-catalog-header d-flex justify-content-between align-items-center mb-3">
+          <h5 class="m-0"><i class="bi bi-list-check me-1 gold-text"></i> Configured Recipes ({{ getGroupedRecipes().length }})</h5>
+          <input 
+            type="text" 
+            [(ngModel)]="recipeFilterQuery" 
+            placeholder="Search configured recipes..." 
+            class="form-control-custom search-recipe-input" />
+        </div>
+
+        <div class="recipe-catalog-list">
+          <div *ngFor="let group of getGroupedRecipes()" class="recipe-catalog-card mb-2">
+            <div class="recipe-card-top d-flex justify-content-between align-items-center">
+              <strong class="dish-name">{{ group.menuItemName }}</strong>
+              <div class="recipe-actions d-flex gap-2">
+                <button type="button" class="btn-edit-recipe" (click)="startNewRecipe(group.menuItemName)" title="Edit recipe">
+                  <i class="bi bi-pencil"></i> Edit
+                </button>
+                <button type="button" class="btn-delete-recipe" (click)="deleteRecipe(group.menuItemName)" title="Delete recipe">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </div>
+            </div>
+            <div class="recipe-ingredients-tags mt-2">
+              <span *ngFor="let ing of group.ingredients" class="ing-badge">
+                {{ ing.stock_item_name }}: <strong>{{ ing.quantity_required }} {{ ing.unit }}</strong>
+              </span>
+            </div>
+          </div>
+
+          <div *ngIf="getGroupedRecipes().length === 0" class="no-recipes-alert text-center py-3">
+            <p class="gold-text m-0">No recipes configured yet. Click any dish in the catalog above to map its stock ingredients.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-cancel" (click)="closeRecipeModal()">Close</button>
       </div>
     </div>
   </div>

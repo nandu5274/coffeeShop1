@@ -1,6 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
-import { StockService, StockItem, DailyStockLog, StockEntry } from '../service/stock.service';
+import { StockService, StockItem, DailyStockLog, StockEntry, RecipeIngredient, MenuItemSummary } from '../service/stock.service';
 import { GraphqlService } from '../service/graphql.service';
 
 @Component({
@@ -31,6 +31,7 @@ export class StockComponent implements OnInit {
 
   // Filter & Search
   searchQuery = '';
+  viewMode: 'table' | 'cards' = 'table';
 
   // KPI Metrics
   totalWarehouseStock = 0;
@@ -70,6 +71,21 @@ export class StockComponent implements OnInit {
 
   // Confirm Existing Stock Modal
   showConfirmExistingModal = false;
+
+  // Recipe Modal State
+  showRecipeModal = false;
+  recipes: RecipeIngredient[] = [];
+  selectedRecipeMenuItem = '';
+  recipeFormIngredients: { stock_item_name: string; quantity_required: number; unit: string }[] = [];
+  recipeFilterQuery = '';
+
+  // Menu API Integration
+  menuItemsList: MenuItemSummary[] = [];
+  menuCategories: string[] = [];
+  selectedMenuCategory = 'ALL';
+  menuSearchQuery = '';
+  menuFilterTab: 'ALL' | 'UNMAPPED' | 'MAPPED' = 'ALL';
+  loadingMenu = false;
 
   constructor(
     public stockService: StockService,
@@ -434,5 +450,201 @@ export class StockComponent implements OnInit {
         this.successMessage = '';
       }
     }, 4500);
+  }
+
+  // ------------------------------------------------------------------------------
+  // Recipe Management
+  // ------------------------------------------------------------------------------
+
+  openRecipeModal(): void {
+    this.showRecipeModal = true;
+    this.selectedRecipeMenuItem = '';
+    this.recipeFormIngredients = [];
+    this.loadRecipes();
+    this.loadMenuItems();
+  }
+
+  closeRecipeModal(): void {
+    this.showRecipeModal = false;
+    this.selectedRecipeMenuItem = '';
+    this.recipeFormIngredients = [];
+  }
+
+  loadMenuItems(): void {
+    this.loadingMenu = true;
+    this.stockService.getMenuItems().subscribe({
+      next: (items) => {
+        this.loadingMenu = false;
+        this.menuItemsList = items || [];
+        const cats = new Set<string>();
+        this.menuItemsList.forEach((it) => {
+          if (it.category) cats.add(it.category);
+        });
+        this.menuCategories = Array.from(cats).sort();
+      },
+      error: (err) => {
+        this.loadingMenu = false;
+        console.warn('Could not load menu catalog:', err);
+      }
+    });
+  }
+
+  isItemMapped(menuItemName: string): boolean {
+    if (!menuItemName) return false;
+    const target = menuItemName.trim().toLowerCase();
+    return this.recipes.some(r => (r.menu_item_name || '').trim().toLowerCase() === target);
+  }
+
+  getMappedIngredientCount(menuItemName: string): number {
+    if (!menuItemName) return 0;
+    const target = menuItemName.trim().toLowerCase();
+    return this.recipes.filter(r => (r.menu_item_name || '').trim().toLowerCase() === target).length;
+  }
+
+  getFilteredMenuCatalog(): MenuItemSummary[] {
+    return this.menuItemsList.filter((item) => {
+      // Category filter
+      if (this.selectedMenuCategory !== 'ALL' && item.category !== this.selectedMenuCategory) {
+        return false;
+      }
+
+      // Tab filter (ALL / UNMAPPED / MAPPED)
+      const mapped = this.isItemMapped(item.name);
+      if (this.menuFilterTab === 'UNMAPPED' && mapped) return false;
+      if (this.menuFilterTab === 'MAPPED' && !mapped) return false;
+
+      // Search term
+      if (this.menuSearchQuery.trim()) {
+        const q = this.menuSearchQuery.trim().toLowerCase();
+        const matchName = item.name.toLowerCase().includes(q);
+        const matchCat = (item.category || '').toLowerCase().includes(q);
+        if (!matchName && !matchCat) return false;
+      }
+
+      return true;
+    });
+  }
+
+  getMappedDishesCount(): number {
+    const mappedNames = new Set(this.recipes.map(r => (r.menu_item_name || '').trim().toLowerCase()));
+    return this.menuItemsList.filter(item => mappedNames.has(item.name.trim().toLowerCase())).length;
+  }
+
+  getUnmappedDishesCount(): number {
+    const mappedNames = new Set(this.recipes.map(r => (r.menu_item_name || '').trim().toLowerCase()));
+    return this.menuItemsList.filter(item => !mappedNames.has(item.name.trim().toLowerCase())).length;
+  }
+
+  selectDishFromMenu(dishName: string): void {
+    this.startNewRecipe(dishName);
+    setTimeout(() => {
+      const editorEl = document.getElementById('recipeEditorPanel');
+      if (editorEl) {
+        editorEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }, 50);
+  }
+
+  loadRecipes(): void {
+    this.stockService.getRecipeIngredients().subscribe({
+      next: (data) => {
+        this.recipes = data || [];
+      },
+      error: (err) => {
+        console.warn('Could not load recipes:', err);
+      }
+    });
+  }
+
+  getGroupedRecipes(): { menuItemName: string; ingredients: RecipeIngredient[] }[] {
+    const groups = new Map<string, RecipeIngredient[]>();
+    this.recipes.forEach((r) => {
+      if (!groups.has(r.menu_item_name)) groups.set(r.menu_item_name, []);
+      groups.get(r.menu_item_name)!.push(r);
+    });
+    const result = Array.from(groups.entries()).map(([menuItemName, ingredients]) => ({
+      menuItemName,
+      ingredients
+    }));
+    if (!this.recipeFilterQuery.trim()) return result;
+    const q = this.recipeFilterQuery.toLowerCase();
+    return result.filter(g => g.menuItemName.toLowerCase().includes(q) || g.ingredients.some(i => i.stock_item_name.toLowerCase().includes(q)));
+  }
+
+  startNewRecipe(menuItemName: string = ''): void {
+    this.selectedRecipeMenuItem = menuItemName;
+    const existing = this.recipes.filter(r => r.menu_item_name.toLowerCase() === menuItemName.toLowerCase());
+    if (existing.length > 0) {
+      this.recipeFormIngredients = existing.map(r => ({
+        stock_item_name: r.stock_item_name,
+        quantity_required: r.quantity_required,
+        unit: r.unit
+      }));
+    } else {
+      const defaultStock = this.stocks[0];
+      this.recipeFormIngredients = [{
+        stock_item_name: defaultStock ? defaultStock.item_name : '',
+        quantity_required: 1,
+        unit: defaultStock ? defaultStock.unit : 'pcs'
+      }];
+    }
+  }
+
+  addRecipeIngredientRow(): void {
+    const defaultStock = this.stocks[0];
+    this.recipeFormIngredients.push({
+      stock_item_name: defaultStock ? defaultStock.item_name : '',
+      quantity_required: 1,
+      unit: defaultStock ? defaultStock.unit : 'pcs'
+    });
+  }
+
+  removeRecipeIngredientRow(index: number): void {
+    this.recipeFormIngredients.splice(index, 1);
+  }
+
+  onRecipeStockChange(ing: any): void {
+    const found = this.stocks.find(s => s.item_name === ing.stock_item_name);
+    if (found) {
+      ing.unit = found.unit;
+    }
+  }
+
+  saveRecipe(): void {
+    if (!this.selectedRecipeMenuItem.trim()) {
+      alert('Please enter or select a Menu Item name.');
+      return;
+    }
+    const validIngredients = this.recipeFormIngredients.filter(i => i.stock_item_name && i.quantity_required > 0);
+    this.actionLoading = true;
+    this.stockService.saveRecipeIngredients(this.selectedRecipeMenuItem, validIngredients).subscribe({
+      next: () => {
+        this.actionLoading = false;
+        this.showToast(`Recipe for "${this.selectedRecipeMenuItem}" saved successfully!`);
+        this.selectedRecipeMenuItem = '';
+        this.recipeFormIngredients = [];
+        this.loadRecipes();
+      },
+      error: (err) => {
+        this.actionLoading = false;
+        alert('Failed to save recipe: ' + (err?.message || 'Server error'));
+      }
+    });
+  }
+
+  deleteRecipe(menuItemName: string): void {
+    if (!confirm(`Delete all recipe ingredients for "${menuItemName}"?`)) return;
+    this.actionLoading = true;
+    this.stockService.deleteRecipeForMenuItem(menuItemName).subscribe({
+      next: () => {
+        this.actionLoading = false;
+        this.showToast(`Recipe for "${menuItemName}" deleted.`);
+        this.loadRecipes();
+      },
+      error: (err) => {
+        this.actionLoading = false;
+        alert('Failed to delete recipe: ' + (err?.message || 'Server error'));
+      }
+    });
   }
 }

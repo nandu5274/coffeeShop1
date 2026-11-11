@@ -1580,9 +1580,22 @@ button,
   }
 }
 
-.no-options-msg {
-  color: $color-text-muted;
+.badge-unit-pill {
+  padding: 6px 12px;
+  background: rgba(205, 164, 94, 0.15);
+  border: 1px solid rgba(205, 164, 94, 0.35);
+  border-radius: 6px;
+  color: $color-gold;
   font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+}
+
+.no-options-msg {
+  color: #c5a880;
+  font-size: 13px;
   font-style: italic;
   text-align: center;
   padding: 10px 0;

@@ -3,6 +3,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { GraphqlService } from '../service/graphql.service';
+import { StockService, StockItem, RecipeIngredient } from '../service/stock.service';
 import { 
   KUBERA_PUBLIC_PROFILE_LOGIN_USER_NAME, 
   KUBERA_PUBLIC_PROFILE_LOGIN_PASSWORD,
@@ -140,7 +141,16 @@ export class MenuUpdateComponent implements OnInit {
   alertMessage = '';
   alertType: 'success' | 'error' | '' = '';
 
-  constructor(private http: HttpClient, private graphqlService: GraphqlService) {}
+  // Stock Inventory & Recipe Ingredients
+  availableStocks: StockItem[] = [];
+  addRecipeIngredients: { stock_item_name: string; quantity_required: number; unit: string }[] = [];
+  editRecipeIngredients: { stock_item_name: string; quantity_required: number; unit: string }[] = [];
+
+  constructor(
+    private http: HttpClient, 
+    private graphqlService: GraphqlService,
+    private stockService: StockService
+  ) {}
 
   ngOnInit(): void {
     // Force logout on page refresh / initialization
@@ -781,6 +791,21 @@ export class MenuUpdateComponent implements OnInit {
       price: item.list![key]
     }));
 
+    this.editRecipeIngredients = [];
+    this.loadAvailableStocks();
+    if (item && item.name) {
+      this.stockService.getRecipesForMenuItems([item.name]).subscribe({
+        next: (recipes) => {
+          this.editRecipeIngredients = (recipes || []).map((r) => ({
+            stock_item_name: r.stock_item_name,
+            quantity_required: r.quantity_required,
+            unit: r.unit
+          }));
+        },
+        error: (err) => console.warn('Could not load recipe for item:', item.name, err)
+      });
+    }
+
     document.body.style.overflow = 'hidden';
     this.showEditModal = true;
   }
@@ -789,6 +814,7 @@ export class MenuUpdateComponent implements OnInit {
     this.showEditModal = false;
     this.selectedEditItem = null;
     this.editCustomizations = [];
+    this.editRecipeIngredients = [];
     document.body.style.overflow = 'auto';
   }
 
@@ -799,6 +825,7 @@ export class MenuUpdateComponent implements OnInit {
     const currentEditItem = this.selectedEditItem;
     const capturedEditForm = { ...this.editForm };
     const capturedCustomizations = [...this.editCustomizations];
+    const capturedEditRecipeIngredients = [...this.editRecipeIngredients];
     const updatedItemName = capturedEditForm.name;
 
     // Close immediately to improve perceived performance
@@ -870,6 +897,14 @@ export class MenuUpdateComponent implements OnInit {
               }
             });
             this.menuItemsList[index].list = updatedList;
+          }
+
+          // If recipe ingredients were defined, save to Stocks database
+          if (capturedEditRecipeIngredients) {
+            this.stockService.saveRecipeIngredients(updatedItemName, capturedEditRecipeIngredients).subscribe({
+              next: () => console.log('Recipe updated for edited item:', updatedItemName),
+              error: (err) => console.warn('Could not save recipe for edited item:', err)
+            });
           }
           
           this.filterItems();
@@ -962,6 +997,8 @@ export class MenuUpdateComponent implements OnInit {
       type_path: ''
     };
     this.addCustomizations = [];
+    this.addRecipeIngredients = [];
+    this.loadAvailableStocks();
     document.body.style.overflow = 'hidden';
     this.showAddModal = true;
   }
@@ -969,6 +1006,7 @@ export class MenuUpdateComponent implements OnInit {
   closeAddModal(): void {
     this.showAddModal = false;
     this.addCustomizations = [];
+    this.addRecipeIngredients = [];
     document.body.style.overflow = 'auto';
   }
 
@@ -981,6 +1019,7 @@ export class MenuUpdateComponent implements OnInit {
     // Capture state before closing the modal
     const capturedAddForm = { ...this.addForm };
     const capturedCustomizations = [...this.addCustomizations];
+    const capturedRecipeIngredients = [...this.addRecipeIngredients];
 
     // Close immediately to improve perceived performance
     this.closeAddModal();
@@ -1061,6 +1100,14 @@ export class MenuUpdateComponent implements OnInit {
 
           // Add to local list
           this.menuItemsList.unshift(newItem);
+          // If recipe ingredients were defined, save to Stocks database
+          if (capturedRecipeIngredients && capturedRecipeIngredients.length > 0) {
+            this.stockService.saveRecipeIngredients(capturedAddForm.name, capturedRecipeIngredients).subscribe({
+              next: () => console.log('Recipe saved for new item:', capturedAddForm.name),
+              error: (err) => console.warn('Could not save recipe for new item:', err)
+            });
+          }
+          
           this.filterItems();
           this.incrementUnpublishedChanges(`Successfully created item "${newItem.name}"!`);
         };
@@ -1106,6 +1153,58 @@ export class MenuUpdateComponent implements OnInit {
         this.triggerAlert('Failed to create menu item. Check console logs.', 'error');
       }
     });
+  }
+
+  loadAvailableStocks(): void {
+    if (this.availableStocks && this.availableStocks.length > 0) return;
+    this.stockService.getStocks().subscribe({
+      next: (stocks) => {
+        this.availableStocks = stocks || [];
+      },
+      error: (err) => console.warn('Could not load stocks for recipe selector:', err)
+    });
+  }
+
+  addAddRecipeIngredient(): void {
+    this.loadAvailableStocks();
+    const defaultStock = this.availableStocks[0];
+    this.addRecipeIngredients.push({
+      stock_item_name: defaultStock ? defaultStock.item_name : '',
+      quantity_required: 1,
+      unit: defaultStock ? defaultStock.unit : 'pcs'
+    });
+  }
+
+  removeAddRecipeIngredient(index: number): void {
+    this.addRecipeIngredients.splice(index, 1);
+  }
+
+  onAddStockChange(ing: any): void {
+    const found = this.availableStocks.find(s => s.item_name === ing.stock_item_name);
+    if (found) {
+      ing.unit = found.unit;
+    }
+  }
+
+  addEditRecipeIngredient(): void {
+    this.loadAvailableStocks();
+    const defaultStock = this.availableStocks[0];
+    this.editRecipeIngredients.push({
+      stock_item_name: defaultStock ? defaultStock.item_name : '',
+      quantity_required: 1,
+      unit: defaultStock ? defaultStock.unit : 'pcs'
+    });
+  }
+
+  removeEditRecipeIngredient(index: number): void {
+    this.editRecipeIngredients.splice(index, 1);
+  }
+
+  onEditStockChange(ing: any): void {
+    const found = this.availableStocks.find(s => s.item_name === ing.stock_item_name);
+    if (found) {
+      ing.unit = found.unit;
+    }
   }
 
   addAddCustomizationOption(): void {
