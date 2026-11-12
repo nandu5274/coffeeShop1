@@ -1,0 +1,312 @@
+<div class="migration-container">
+  <!-- Header & DB Status Card -->
+  <div class="glass-card mb-4 header-card">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <div>
+        <h2 class="section-heading mb-1">
+          <i class="bi bi-box-arrow-in-down-right text-gold me-2"></i>
+          Dropbox Data Migration
+        </h2>
+        <p class="section-subheading mb-0">
+          Sync offline Dropbox orders (both <strong>Paid</strong> and <strong>Approved</strong>) into Hasura Database once infrastructure is online.
+        </p>
+      </div>
+
+      <!-- Database Health Badge -->
+      <div class="db-status-pill" [class.online]="dbStatus?.online" [class.offline]="!dbStatus?.online">
+        <span class="status-indicator-dot"></span>
+        <div class="status-text-wrap">
+          <span class="status-label">Database Status:</span>
+          <strong>{{ dbStatus?.online ? 'Online & Ready' : (isCheckingDb ? 'Checking...' : 'Offline') }}</strong>
+        </div>
+        <button class="btn-icon-refresh" (click)="checkDatabase()" [disabled]="isCheckingDb" title="Recheck Database">
+          <i class="bi bi-arrow-clockwise" [class.spin]="isCheckingDb"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Alert if DB is offline -->
+    <div class="alert-offline mt-3" *ngIf="dbStatus && !dbStatus.online">
+      <i class="bi bi-exclamation-triangle-fill me-2"></i>
+      <span>Hasura Database is currently unreachable ({{ dbStatus.message }}). You can still scan and inspect Dropbox files, but dumping to DB requires the database to be online.</span>
+    </div>
+  </div>
+
+  <!-- KPI Stat Cards -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-2">
+      <div class="kpi-card glass-card">
+        <div class="kpi-icon"><i class="bi bi-files"></i></div>
+        <div class="kpi-data">
+          <span class="kpi-num">{{ totalOrdersCount }}</span>
+          <span class="kpi-label">Total Scanned</span>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card glass-card">
+        <div class="kpi-icon text-success"><i class="bi bi-check2-circle"></i></div>
+        <div class="kpi-data">
+          <span class="kpi-num text-success">{{ paidCount }}</span>
+          <span class="kpi-label">Paid Orders</span>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card glass-card">
+        <div class="kpi-icon text-cyan"><i class="bi bi-fire"></i></div>
+        <div class="kpi-data">
+          <span class="kpi-num text-cyan">{{ approvedCount }}</span>
+          <span class="kpi-label">Approved Orders</span>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card glass-card">
+        <div class="kpi-icon text-warning"><i class="bi bi-hourglass-split"></i></div>
+        <div class="kpi-data">
+          <span class="kpi-num text-warning">{{ pendingCount }}</span>
+          <span class="kpi-label">Pending Sync</span>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card glass-card">
+        <div class="kpi-icon text-info"><i class="bi bi-database-check"></i></div>
+        <div class="kpi-data">
+          <span class="kpi-num text-info">{{ migratedCount }}</span>
+          <span class="kpi-label">Already in DB</span>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="kpi-card glass-card">
+        <div class="kpi-icon text-gold"><i class="bi bi-currency-rupee"></i></div>
+        <div class="kpi-data">
+          <span class="kpi-num text-gold">₹{{ totalRevenue | number:'1.2-2' }}</span>
+          <span class="kpi-label">Total Amount</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Action & Controls Bar -->
+  <div class="glass-card mb-4 actions-card">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <!-- Scan Scope Buttons -->
+        <div class="btn-group" role="group">
+          <button class="btn-action btn-scan" (click)="scanDropbox('all')" [disabled]="isScanning || isMigrating">
+            <i class="bi bi-search me-1" *ngIf="!isScanning"></i>
+            <span class="spinner-border spinner-border-sm me-1" *ngIf="isScanning && scanScope === 'all'"></span>
+            Scan All Folders
+          </button>
+          <button class="btn-action btn-scan-alt" (click)="scanDropbox('paid')" [disabled]="isScanning || isMigrating" title="Scan /orders/paid_orders/ only">
+            Paid Only
+          </button>
+          <button class="btn-action btn-scan-alt" (click)="scanDropbox('approved')" [disabled]="isScanning || isMigrating" title="Scan /orders/approved_orders/ only">
+            Approved Only
+          </button>
+        </div>
+
+        <button
+          class="btn-action btn-migrate"
+          (click)="migrateAll()"
+          [disabled]="isScanning || isMigrating || pendingCount === 0 || !dbStatus?.online"
+          title="{{ !dbStatus?.online ? 'Database must be online to dump' : 'Dump all pending orders into Hasura' }}"
+        >
+          <i class="bi bi-cloud-arrow-up-fill me-1" *ngIf="!isMigrating"></i>
+          <span class="spinner-border spinner-border-sm me-1" *ngIf="isMigrating"></span>
+          {{ isMigrating ? ('Migrating ' + migrationCurrentIndex + '/' + migrationTotalCount + '...') : ('Dump to Database (' + pendingCount + ')') }}
+        </button>
+
+        <label class="archive-checkbox ms-2">
+          <input type="checkbox" [(ngModel)]="archiveFilesAfterSync" [disabled]="isMigrating" />
+          <span>Move synced files to <code>/orders/migrated_.../</code></span>
+        </label>
+      </div>
+
+      <!-- Filters -->
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <!-- Category Filter -->
+        <div class="filter-pills d-flex align-items-center gap-1">
+          <button class="filter-pill" [class.active]="typeFilter === 'all'" (click)="typeFilter = 'all'">
+            All ({{ orders.length }})
+          </button>
+          <button class="filter-pill" [class.active]="typeFilter === 'paid'" (click)="typeFilter = 'paid'">
+            Paid ({{ paidCount }})
+          </button>
+          <button class="filter-pill" [class.active]="typeFilter === 'approved'" (click)="typeFilter = 'approved'">
+            Approved ({{ approvedCount }})
+          </button>
+        </div>
+
+        <!-- Status Filter -->
+        <div class="filter-pills d-flex align-items-center gap-1">
+          <button class="filter-pill" [class.active]="filterStatus === 'all'" (click)="filterStatus = 'all'">
+            All Status
+          </button>
+          <button class="filter-pill" [class.active]="filterStatus === 'pending'" (click)="filterStatus = 'pending'">
+            Pending ({{ pendingCount }})
+          </button>
+          <button class="filter-pill" [class.active]="filterStatus === 'migrated'" (click)="filterStatus = 'migrated'">
+            Synced ({{ migratedCount }})
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scanning or Migration Progress Bar -->
+    <div class="mt-3" *ngIf="isScanning && scanProgressText">
+      <div class="progress-label small text-muted mb-1">{{ scanProgressText }}</div>
+      <div class="progress progress-animated">
+        <div class="progress-bar progress-bar-striped progress-bar-animated bg-warning" style="width: 100%"></div>
+      </div>
+    </div>
+
+    <div class="mt-3" *ngIf="isMigrating">
+      <div class="d-flex justify-content-between small text-gold mb-1">
+        <span>Migrating order {{ migrationCurrentIndex }} of {{ migrationTotalCount }}...</span>
+        <span>{{ migrationPercentage }}%</span>
+      </div>
+      <div class="progress progress-animated">
+        <div class="progress-bar bg-gold" [style.width.%]="migrationPercentage"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content: Orders List -->
+  <div class="glass-card mb-4">
+    <div class="card-header-bar d-flex align-items-center justify-content-between mb-3">
+      <h4 class="card-title mb-0">
+        <i class="bi bi-receipt-cutoff me-2"></i>
+        Discovered Dropbox Orders
+        <span class="badge bg-dark ms-2">{{ filteredOrders.length }}</span>
+      </h4>
+    </div>
+
+    <!-- Empty State -->
+    <div class="empty-state text-center py-5" *ngIf="!isScanning && filteredOrders.length === 0">
+      <i class="bi bi-inbox text-muted display-4 mb-3 d-block"></i>
+      <h5 class="text-muted">No orders found</h5>
+      <p class="text-muted small">
+        {{ orders.length === 0 ? 'Click "Scan All Folders" above to discover orders in /orders/paid_orders/ and /orders/approved_orders/.' : 'No orders matching the selected filter.' }}
+      </p>
+    </div>
+
+    <!-- Orders Table -->
+    <div class="table-responsive" *ngIf="filteredOrders.length > 0">
+      <table class="table table-dark table-hover align-middle custom-migration-table">
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Order / Bill</th>
+            <th>Date & Time</th>
+            <th>Table</th>
+            <th>Amount & Payment</th>
+            <th>Items</th>
+            <th>Sync Status</th>
+            <th class="text-end">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of filteredOrders">
+            <td>
+              <span class="category-badge" [class.badge-cat-paid]="item.category === 'paid'" [class.badge-cat-approved]="item.category === 'approved'">
+                <i class="bi" [ngClass]="item.category === 'paid' ? 'bi-check-all' : 'bi-clock'"></i>
+                {{ item.category === 'paid' ? 'PAID' : 'APPROVED' }}
+              </span>
+            </td>
+            <td>
+              <div class="fw-bold text-gold">Ref: {{ item.order?.order_ref_id || 'N/A' }}</div>
+              <div class="small text-muted font-monospace">{{ item.fileName }}</div>
+              <div class="small text-info" *ngIf="item.paidDetails?.bill_no">Bill: {{ item.paidDetails?.bill_no }}</div>
+            </td>
+            <td>
+              <div>{{ item.order?.order_created_time || item.paidDetails?.period || 'N/A' }}</div>
+              <div class="small text-muted" *ngIf="item.paidDetails?.created_at">{{ item.paidDetails?.created_at }}</div>
+            </td>
+            <td>
+              <span class="badge bg-secondary">
+                {{ item.order?.table_place || 'DINE_IN' }} {{ item.order?.table_no || '' }}
+              </span>
+              <div class="small text-muted" *ngIf="item.order?.customer_number">📞 {{ item.order?.customer_number }}</div>
+            </td>
+            <td>
+              <div class="fw-bold" [ngClass]="item.category === 'paid' ? 'text-success' : 'text-warning'">
+                ₹{{ (item.paidDetails?.paid_amount || item.order?.order_total_amount || 0) | number:'1.2-2' }}
+              </div>
+              <div *ngIf="item.category === 'paid'">
+                <span class="badge badge-mode" [class.badge-cash]="item.paidDetails?.mode?.toLowerCase() === 'cash'" [class.badge-upi]="item.paidDetails?.mode?.toLowerCase() !== 'cash'">
+                  {{ item.paidDetails?.mode || 'cash' }}
+                </span>
+              </div>
+              <div *ngIf="item.category === 'approved'">
+                <span class="badge bg-dark border border-warning text-warning small">Unpaid (Active)</span>
+              </div>
+            </td>
+            <td>
+              <div class="items-preview">
+                <span *ngFor="let it of item.orderItems; let idx = index" class="item-tag">
+                  {{ it.item_name }} ×{{ it.item_quantity }}
+                </span>
+                <span *ngIf="!item.orderItems || item.orderItems.length === 0" class="text-muted small">No items</span>
+              </div>
+            </td>
+            <td>
+              <span class="status-badge badge-pending" *ngIf="item.status === 'pending'">
+                <i class="bi bi-hourglass me-1"></i> Pending
+              </span>
+              <span class="status-badge badge-checking" *ngIf="item.status === 'checking'">
+                <i class="bi bi-arrow-repeat me-1 spin"></i> Checking
+              </span>
+              <span class="status-badge badge-already" *ngIf="item.status === 'already_in_db'">
+                <i class="bi bi-check-all me-1"></i> In DB (#{{ item.dbOrderId }})
+              </span>
+              <span class="status-badge badge-migrating" *ngIf="item.status === 'migrating'">
+                <span class="spinner-border spinner-border-sm me-1"></span> Dumping...
+              </span>
+              <span class="status-badge badge-migrated" *ngIf="item.status === 'migrated'">
+                <i class="bi bi-check-circle-fill me-1"></i> Synced (#{{ item.dbOrderId }})
+              </span>
+              <span class="status-badge badge-error" *ngIf="item.status === 'error'" title="{{ item.errorMessage }}">
+                <i class="bi bi-x-circle-fill me-1"></i> Error
+              </span>
+            </td>
+            <td class="text-end">
+              <button
+                class="btn btn-sm btn-outline-gold"
+                (click)="migrateSingle(item)"
+                [disabled]="isMigrating || !dbStatus?.online"
+                *ngIf="item.status === 'pending' || item.status === 'error'"
+              >
+                Dump
+              </button>
+              <span class="text-success small" *ngIf="item.status === 'migrated' || item.status === 'already_in_db'">
+                <i class="bi bi-check2"></i> Done
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Realtime Activity Log Console -->
+  <div class="glass-card logs-card">
+    <div class="d-flex align-items-center justify-content-between mb-2">
+      <h5 class="mb-0 text-muted small text-uppercase fw-bold">
+        <i class="bi bi-terminal-fill me-2 text-gold"></i>
+        Migration Activity Log
+      </h5>
+      <button class="btn btn-sm btn-link text-muted p-0" (click)="clearLogs()" *ngIf="logs.length > 0">Clear</button>
+    </div>
+    <div class="log-terminal">
+      <div *ngIf="logs.length === 0" class="text-muted small fst-italic">Logs will appear here during scan and migration operations...</div>
+      <div *ngFor="let log of logs" class="log-entry" [ngClass]="'log-' + log.type">
+        <span class="log-time">[{{ log.time }}]</span>
+        <span class="log-text">{{ log.text }}</span>
+      </div>
+    </div>
+  </div>
+</div>

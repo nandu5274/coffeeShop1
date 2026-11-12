@@ -71,6 +71,68 @@ export class GraphqlService {
     );
   }
 
+  // Observable version to save order and return mutation result
+  insertOrderWithItems(kubera_order_insert_input: any): Observable<any> {
+    return this.apollo.mutate({
+      mutation: gql`
+        mutation SaveOrderWithItemsDirect($kubera_order_insert_input: kubera_order_insert_input!) {
+          insert_kubera_order_one(object: $kubera_order_insert_input) {
+            id
+            order_status
+            order_ref_id
+            order_summary_amount
+            order_additional_service_amount
+            order_total_amount
+            table_no
+            table_place
+            employee
+            comments
+          }
+        }
+      `,
+      variables: {
+        kubera_order_insert_input
+      },
+      context: HASURA_CONTEXT,
+    });
+  }
+
+  // Check if an order already exists by order_ref_id
+  getOrderByRefId(order_ref_id: any): Observable<any> {
+    return this.apollo.query({
+      query: gql`
+        query GetOrderByRefId($order_ref_id: numeric!) {
+          kubera_order(where: { order_ref_id: { _eq: $order_ref_id } }, limit: 1) {
+            id
+            order_ref_id
+            order_status
+            order_total_amount
+          }
+        }
+      `,
+      variables: {
+        order_ref_id: Number(order_ref_id)
+      },
+      context: HASURA_CONTEXT,
+      fetchPolicy: 'network-only'
+    });
+  }
+
+  // Ping Hasura to verify if database is online
+  checkDatabaseHealth(): Observable<any> {
+    return this.apollo.query({
+      query: gql`
+        query CheckDatabaseHealth {
+          kubera_order(limit: 1) {
+            id
+          }
+        }
+      `,
+      context: HASURA_CONTEXT,
+      fetchPolicy: 'network-only'
+    });
+  }
+
 
    
   // Method to save data to both tables and associate them

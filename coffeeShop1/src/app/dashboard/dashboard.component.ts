@@ -54,7 +54,7 @@ export class DashboardComponent implements OnInit {
 
   // Side Drawer & Tab View State
   public isDrawerOpen: boolean = false;
-  public selectedDrawerTab: 'dashboard' | 'customers' | 'stocks' = 'dashboard';
+  public selectedDrawerTab: 'dashboard' | 'customers' | 'stocks' | 'migration' = 'dashboard';
 
   // Stock Analytics State
   public stockSubTab: 'live' | 'stats' | 'entries' | 'eod' = 'live';
@@ -461,7 +461,7 @@ export class DashboardComponent implements OnInit {
     this.isDrawerOpen = false;
   }
 
-  public selectDrawerTab(tab: 'dashboard' | 'customers' | 'compare' | 'stocks'): void {
+  public selectDrawerTab(tab: 'dashboard' | 'customers' | 'compare' | 'stocks' | 'migration'): void {
     if (tab === 'compare') {
       this.selectedDrawerTab = 'dashboard';
       this.setActiveTab('compare');

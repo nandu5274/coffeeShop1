@@ -11,6 +11,7 @@ import { PosDeliveryKotComponent } from '../pos-delivery-kot/pos-delivery-kot.co
 import { PaymentLoginComponent } from '../payment-login/payment-login.component';
 import { ItemsMenuComponent } from '../items-menu/items-menu.component';
 import { CustomerAvailableCheckerComponent } from '../customer-available-checker/customer-available-checker.component';
+import { DropboxMigrationComponent } from '../dropbox-migration/dropbox-migration.component';
 
 /**
  * Shared by home shell and lazy feature pages (captain, counter, etc.).
@@ -25,7 +26,8 @@ import { CustomerAvailableCheckerComponent } from '../customer-available-checker
     PosDeliveryKotComponent,
     PaymentLoginComponent,
     ItemsMenuComponent,
-    CustomerAvailableCheckerComponent
+    CustomerAvailableCheckerComponent,
+    DropboxMigrationComponent
   ],
   imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterModule],
   exports: [
@@ -41,7 +43,8 @@ import { CustomerAvailableCheckerComponent } from '../customer-available-checker
     PosDeliveryKotComponent,
     PaymentLoginComponent,
     ItemsMenuComponent,
-    CustomerAvailableCheckerComponent
+    CustomerAvailableCheckerComponent,
+    DropboxMigrationComponent
   ]
 })
 export class SharedModule {}

@@ -103,6 +103,14 @@
         <span class="sub">Daily Stats, History & EOD</span>
       </div>
     </button>
+
+    <button class="drawer-item" [class.active]="selectedDrawerTab === 'migration'" (click)="selectDrawerTab('migration')">
+      <i class="bi bi-cloud-arrow-up-fill item-icon text-gold"></i>
+      <div class="item-text">
+        <span class="title">Dropbox Data Migration</span>
+        <span class="sub">Dump Offline Orders to DB</span>
+      </div>
+    </button>
   </div>
 
   <div class="drawer-footer">
@@ -137,6 +145,7 @@
               <span *ngIf="selectedDrawerTab === 'dashboard' && activeTab === 'compare'"><i class="bi bi-diagram-3 me-1"></i> Month Comparison</span>
               <span *ngIf="selectedDrawerTab === 'customers'"><i class="bi bi-people me-1"></i> Customers</span>
               <span *ngIf="selectedDrawerTab === 'stocks'"><i class="bi bi-box-seam me-1"></i> Stock Analytics</span>
+              <span *ngIf="selectedDrawerTab === 'migration'"><i class="bi bi-cloud-arrow-up-fill me-1 text-gold"></i> Dropbox Data Migration</span>
             </li>
           </ol>
         </nav>
@@ -2869,6 +2878,12 @@
 
     </div>
 
+    <!-- ===================================================================== -->
+    <!-- DRAWER TAB 4: DROPBOX DATA MIGRATION -->
+    <!-- ===================================================================== -->
+    <div *ngIf="selectedDrawerTab === 'migration'" class="tab-content-fade">
+      <app-dropbox-migration></app-dropbox-migration>
+    </div>
 
   </div>
 </section>

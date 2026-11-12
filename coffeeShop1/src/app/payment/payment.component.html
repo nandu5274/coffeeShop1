@@ -120,6 +120,7 @@
   <div class="tabs"   [class.sticky-tabs]="isSticky">
     <div class="tab tab-btn " (click)="selectTab('waiting_order')" [class.active]="selectedTab === 'waiting_order'" >checkout order</div>
     <div class="tab tab-btn " (click)="selectTab('Accepted_order')" [class.active]="selectedTab === 'Accepted_order'">paid order</div>
+    <div class="tab tab-btn " (click)="selectTab('migration')" [class.active]="selectedTab === 'migration'">📦 Dropbox Migration</div>
   </div>
   
   <div class="tab-content">
@@ -421,7 +422,11 @@
 
     </div>
     
-    <div *ngIf="selectedTab === 'tab3'" >Content for Tab 3</div>
+    <div *ngIf="selectedTab === 'migration'" >
+      <div class="container" data-aos="fade-up">
+        <app-dropbox-migration></app-dropbox-migration>
+      </div>
+    </div>
   </div>
   
 
