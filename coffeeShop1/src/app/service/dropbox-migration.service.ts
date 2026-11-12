@@ -272,8 +272,8 @@ export class DropboxMigrationService {
         }
       }
 
-      // 3. For Paid orders: insert payment details in kubera_payment_details
-      if (isPaidCategory) {
+      // 3. For Paid orders: insert payment details in kubera_payment_details (only if newly inserted to prevent duplicate payment records)
+      if (isPaidCategory && !existingDbId) {
         const actualAmount = parseFloat(paid.actual_amount) || parseFloat(orderData.order_total_amount) || 0;
         const paidAmount = parseFloat(paid.paid_amount) || parseFloat(orderData.order_total_amount) || actualAmount;
         const paymentMode = paid.mode || 'cash';

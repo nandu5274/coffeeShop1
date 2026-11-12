@@ -738,16 +738,16 @@ export class DashboardComponent implements OnInit {
     patternAlt2: string;
   } {
     const today = new Date();
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Kolkata',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    });
-    const parts = formatter.formatToParts(today);
-    const m = parts.find(p => p.type === 'month')?.value || '';
-    const d = parts.find(p => p.type === 'day')?.value || '';
-    const y = parts.find(p => p.type === 'year')?.value || '';
+    const istTimeStr = today.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' });
+    const istDate = new Date(istTimeStr);
+    if (istDate.getHours() < 5) {
+      // Restaurant operates till 1:00 AM (shift extends past midnight until 05:00 AM).
+      // Transactions before 5 AM belong to the operational shift that started yesterday.
+      istDate.setDate(istDate.getDate() - 1);
+    }
+    const m = String(istDate.getMonth() + 1).padStart(2, '0');
+    const d = String(istDate.getDate()).padStart(2, '0');
+    const y = String(istDate.getFullYear());
 
     const todayMMDDYYYY = `${m}-${d}-${y}`;
     const todayYYYYMMDD = `${y}-${m}-${d}`;
@@ -780,7 +780,7 @@ export class DashboardComponent implements OnInit {
     detail: 'Fetching analytics data...'
   };
 
-  async refreshDashboardData(): Promise<void> {
+  async refreshDashboardData(forceBypassCache: boolean = false): Promise<void> {
     this.showSpinner = true;
     this.dataSourceInfo = {
       label: 'Fetching...',
@@ -792,6 +792,11 @@ export class DashboardComponent implements OnInit {
 
     if (!ENABLE_REDIS_CACHE) {
       await this.fetchFullFromDatabase();
+      return;
+    }
+
+    if (forceBypassCache) {
+      await this.fetchFullAndCacheHistorical(todayMMDDYYYY, todayYYYYMMDD);
       return;
     }
 

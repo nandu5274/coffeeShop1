@@ -21,9 +21,26 @@ import { CustomerService } from '../service/customer.service';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { MailService } from '../service/mail.service';
-import { forkJoin, of } from 'rxjs';
+import { firstValueFrom, forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { StockService } from '../service/stock.service';
+
+export interface QStashSyncOrderItem {
+  orderId: string;
+  orderRefId?: number | string;
+  tableNo: string;
+  tablePlace: string;
+  itemSummary: string;
+  itemCount: number;
+  paidAmount: number;
+  actualAmount: number;
+  paymentMode: string;
+  time: string;
+  status: 'already_synced' | 'missing' | 'synced' | 'failed';
+  selected: boolean;
+  originalDto: PaidFileOrderDto;
+  errorMessage?: string;
+}
 
 export interface OrderDifferenceRecord {
   orderId: string;
@@ -88,8 +105,8 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
   orderIdsToMergeInput: string = '';
   constructor(private webSocketService: WebSocketService, private datePipe: DatePipe, private dropboxService: DropboxService,
     private sharedService: SharedService, private dataService: DataService, private hasuraDataService: HasuraApiService,
-     private graphqlService: GraphqlService, private customerService: CustomerService, private mailService: MailService,
-     private stockService: StockService) {
+    private graphqlService: GraphqlService, private customerService: CustomerService, private mailService: MailService,
+    private stockService: StockService) {
     this.initializePushNotifications();
     this.sound = new Howl({
       src: ['assets/audio/order_waiting.mp3'],
@@ -175,7 +192,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
   triggerPopupMessage(mesg: any) {
     const trimmedMessage = String(mesg).trim();
     let originalString = this.removeSubstring(trimmedMessage, "broad cast");
- 
+
     if (trimmedMessage.includes("editApprove")) {
       this.showAlert = false;
       this.alertMessage = 'Broadcast Edit Approved!';
@@ -190,7 +207,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
       this.showBellMessage(originalString);
     }
 
-     else {
+    else {
       this.schedulePushNotification(mesg)
       this.approveOrderBYpopup(mesg)
     }
@@ -267,7 +284,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
     this.playSound();
     try {
       navigator.vibrate([200, 100, 200]);
-    } catch (_) {}
+    } catch (_) { }
   }
 
   pushApprovedOrderNotification(orderDto: any) {
@@ -280,7 +297,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
     this.playSound();
     try {
       navigator.vibrate([200, 100, 200]);
-    } catch (_) {}
+    } catch (_) { }
   }
 
   private seedWaitingNotificationIds(orders: any[]) {
@@ -395,17 +412,17 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
 
   updateOrderTotalAmountBasedOnItems(order: any) {
     if (!order || !order.orderItems || !order.order || !order.order[0]) return;
-    
+
     let actualAmount = 0;
     order.orderItems.forEach((item: any) => {
       let gstCost = Math.ceil(parseFloat(item.item_cost) || 0);
       actualAmount += (item.item_quantity || 0) * gstCost;
     });
-    
+
     let sgst = parseFloat(((actualAmount * 2.5) / 100).toFixed(2));
     let cgst = parseFloat(((actualAmount * 2.5) / 100).toFixed(2));
     let grandTotal = parseFloat(actualAmount.toFixed(2)) + sgst + cgst;
-    
+
     order.order[0].order_total_amount = parseFloat(grandTotal.toFixed(2));
   }
 
@@ -425,7 +442,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
       this.graphqlService.getActiveOrdersBasic('checkout', startDate).subscribe(
         (result: any) => {
           const activeOrders = result.data.kubera_order || [];
-          
+
           // Get all IDs with "checkout" status
           const checkoutIds = activeOrders.map((o: any) => Number(o.id));
 
@@ -465,7 +482,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
           this.graphqlService.getPaidOrdersByIds(checkoutIds).subscribe(
             (detailsResult: any) => {
               const rawOrders = detailsResult.data.kubera_order || [];
-              
+
               // Group by check_out_id
               const groupedOrdersMap = new Map<string, any>();
               rawOrders.forEach((dbOrder: any) => {
@@ -529,7 +546,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
                   order_id: dbItem.order_id,
                   created_at: dbItem.created_at
                 }));
-                
+
                 order.orderItems = this.combineOrderItemsQuantities(order.orderItems);
                 return order;
               });
@@ -700,11 +717,11 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
           const handleOrders = (rawOrders: any[]) => {
             const newPaidOrders = newPayments.map((p: any) => {
               const payIds = p.order_id ? p.order_id.toString().split(',').map((idStr: string) => parseInt(idStr.trim(), 10)).filter((id: number) => !isNaN(id)) : [];
-              
+
               // Find all orders in rawOrders that belong to this payment
               const paymentOrders = rawOrders.filter((o: any) => payIds.includes(o.id));
               if (paymentOrders.length === 0) return null;
-              
+
               let orderDto = new PaidFileOrderDto();
               let primaryOrder = paymentOrders[0];
               let combinedIds = paymentOrders.map((o: any) => o.id).join(', ');
@@ -766,7 +783,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
 
             const uniquePaidOrdersMap = new Map<string, PaidFileOrderDto>();
             const noIdOrders: PaidFileOrderDto[] = [];
-            
+
             this.paidOrderList.concat(newPaidOrders).forEach((item: PaidFileOrderDto) => {
               if (item.order && item.order[0] && item.order[0].id) {
                 const key = item.order[0].id.toString();
@@ -784,7 +801,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
                 noIdOrders.push(item);
               }
             });
-            
+
             this.paidOrderList = [...Array.from(uniquePaidOrdersMap.values()), ...noIdOrders];
             this.paidOrderList.sort((a, b) => {
               const dateA = a.order && a.order[0] && a.order[0].created_at ? new Date(a.order[0].created_at).getTime() : 0;
@@ -846,7 +863,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
           order.order = (await respo).headers1
           order.orderItems = (await respo).headers2
           order.paidDetails = (await respo).headers3
-          
+
           this.updateOrderTotalAmountBasedOnItems(order);
           this.paidOrderList.push(order);
           console.log("respo - ", (await respo).headers1)
@@ -884,7 +901,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
 
   calculateAggregatedItems() {
     const itemMap = new Map<string, number>();
-    
+
     this.paidOrderList.forEach(dto => {
       if (dto.orderItems) {
         dto.orderItems.forEach((item: any) => {
@@ -932,37 +949,6 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
   }
 
   getDifferenceOrdersList(): OrderDifferenceRecord[] {
-    if (this.dailyPaymentsList && this.dailyPaymentsList.length > 0) {
-      const orderMetadataMap = new Map<string, any>();
-      (this.paidOrderList || []).forEach((item: any) => {
-        if (item.order && item.order[0]) {
-          const ord = item.order[0];
-          const idStr = (ord.id || '').toString();
-          orderMetadataMap.set(idStr, ord);
-        }
-      });
-
-      return this.dailyPaymentsList.map((p: any) => {
-        const paid = parseFloat(p.paid_amount || '0') || 0;
-        const actual = parseFloat(p.actual_amount || '0') || 0;
-        const diff = Number((actual - paid).toFixed(2));
-        const orderIdStr = (p.order_id || 'N/A').toString();
-        const meta = orderMetadataMap.get(orderIdStr);
-
-        return {
-          orderId: orderIdStr,
-          paidAmount: paid,
-          actualAmount: actual,
-          difference: diff,
-          paymentMode: p.payment_mode || 'N/A',
-          billNo: p.bill_no || '',
-          time: p.created_time || p.created_at || '',
-          tableNo: meta?.table_no ? String(meta.table_no) : '',
-          tablePlace: meta?.table_place || ''
-        };
-      });
-    }
-
     if (this.paidOrderList && this.paidOrderList.length > 0) {
       return this.paidOrderList.map((item: any) => {
         const orderIdStr = this.getCardIdsString(item.order) || (item.order?.[0]?.id ? String(item.order[0].id) : 'N/A');
@@ -976,9 +962,39 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
           actualAmount: actual,
           difference: diff,
           paymentMode: item.paidDetails?.[0]?.mode || 'N/A',
-          time: item.paidDetails?.[0]?.period || '',
+          billNo: item.order?.[0]?.bill_no || item.order?.[0]?.billNo || '',
+          time: item.paidDetails?.[0]?.period || item.order?.[0]?.order_created_time || '',
           tableNo: item.order?.[0]?.table_no ? String(item.order[0].table_no) : '',
           tablePlace: item.order?.[0]?.table_place || ''
+        };
+      });
+    }
+
+    if (this.dailyPaymentsList && this.dailyPaymentsList.length > 0) {
+      const seenOrderIds = new Set<string>();
+      const uniquePayments = this.dailyPaymentsList.filter((p: any) => {
+        const oid = (p.order_id || p.id || '').toString();
+        if (seenOrderIds.has(oid)) return false;
+        seenOrderIds.add(oid);
+        return true;
+      });
+
+      return uniquePayments.map((p: any) => {
+        const paid = parseFloat(p.paid_amount || '0') || 0;
+        const actual = parseFloat(p.actual_amount || '0') || 0;
+        const diff = Number((actual - paid).toFixed(2));
+        const orderIdStr = (p.order_id || 'N/A').toString();
+
+        return {
+          orderId: orderIdStr,
+          paidAmount: paid,
+          actualAmount: actual,
+          difference: diff,
+          paymentMode: p.payment_mode || 'N/A',
+          billNo: p.bill_no || '',
+          time: p.created_time || p.created_at || '',
+          tableNo: '',
+          tablePlace: ''
         };
       });
     }
@@ -995,7 +1011,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
 
     const query = (this.differenceSearchQuery || '').trim().toLowerCase();
     if (query) {
-      list = list.filter(item => 
+      list = list.filter(item =>
         item.orderId.toLowerCase().includes(query) ||
         (item.paymentMode && item.paymentMode.toLowerCase().includes(query)) ||
         (item.tableNo && item.tableNo.toLowerCase().includes(query)) ||
@@ -1012,6 +1028,247 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
 
   get allDifferenceOrdersCount(): number {
     return this.getDifferenceOrdersList().length;
+  }
+
+  /* ================= SMART QSTASH SYNC MODAL ================= */
+  isSyncModalOpen: boolean = false;
+  isCheckingOtherDbs: boolean = false;
+  isPushingToQStash: boolean = false;
+  syncOrderItems: QStashSyncOrderItem[] = [];
+  syncProgressPercentage: number = 0;
+  syncStatusMessage: string = '';
+  syncFilterTab: 'missing' | 'all' | 'already_synced' = 'missing';
+  syncSearchQuery: string = '';
+  syncSuccessCount: number = 0;
+  syncFailCount: number = 0;
+
+  async openSyncDatabasesModal(): Promise<void> {
+    this.isSyncModalOpen = true;
+    this.isCheckingOtherDbs = true;
+    this.syncOrderItems = [];
+    this.syncProgressPercentage = 0;
+    this.syncSuccessCount = 0;
+    this.syncFailCount = 0;
+    this.syncSearchQuery = '';
+    this.syncStatusMessage = 'Inspecting Dashboard DB (alive-bedbug-11) for existing orders...';
+
+    let d1 = '';
+    let d2 = '';
+    if (this.selectedDateFilter) {
+      const parts = this.selectedDateFilter.split('-'); // YYYY-MM-DD
+      d1 = this.selectedDateFilter; // YYYY-MM-DD
+      d2 = `${parts[1]}-${parts[2]}-${parts[0]}`; // MM-DD-YYYY
+    } else {
+      d1 = this.sharedService.updateCurrentDateInIST(); // MM-DD-YYYY
+      const parts = d1.split('-');
+      d2 = `${parts[2]}-${parts[0]}-${parts[1]}`; // YYYY-MM-DD
+    }
+
+    try {
+      const [ordersRes, paymentsRes] = await Promise.all([
+        firstValueFrom(this.hasuraDataService.getTodayOrdersFromAlive(d1, d2)).catch((err: any) => {
+          console.warn('Could not query orders from alive-bedbug-11:', err);
+          return null;
+        }),
+        firstValueFrom(this.hasuraDataService.getTodayPaymentDetailsFromAlive(d1, d2)).catch((err: any) => {
+          console.warn('Could not query payments from alive-bedbug-11:', err);
+          return null;
+        })
+      ]);
+
+      const existingIdsSet = new Set<string>();
+      const aliveOrders = ordersRes?.data?.order || [];
+      const alivePayments = paymentsRes?.data?.payment_details || [];
+
+      aliveOrders.forEach((o: any) => {
+        if (o.id !== null && o.id !== undefined) existingIdsSet.add(String(o.id).trim());
+        if (o.order_ref_id !== null && o.order_ref_id !== undefined) existingIdsSet.add(String(o.order_ref_id).trim());
+      });
+
+      alivePayments.forEach((p: any) => {
+        if (p.order_id) {
+          String(p.order_id).split(',').forEach((id: string) => {
+            const clean = id.trim();
+            if (clean) existingIdsSet.add(clean);
+          });
+        }
+        if (p.bill_no) existingIdsSet.add(String(p.bill_no).trim());
+      });
+
+      this.syncOrderItems = (this.paidOrderList || []).map((card: PaidFileOrderDto) => {
+        const primaryOrder = card.order && card.order[0] ? card.order[0] : null;
+        const orderIdStr = this.getCardIdsString(card.order) || (primaryOrder?.id ? String(primaryOrder.id) : 'N/A');
+        const orderRefId = primaryOrder?.order_ref_id || '';
+        const billNo = primaryOrder?.billNo || primaryOrder?.bill_no || '';
+
+        const idsToCheck: string[] = [];
+        if (orderIdStr) {
+          orderIdStr.split(',').forEach((s: string) => idsToCheck.push(s.trim()));
+        }
+        if (orderRefId) idsToCheck.push(String(orderRefId).trim());
+        if (billNo) idsToCheck.push(String(billNo).trim());
+
+        const alreadyInOtherDb = idsToCheck.some((id: string) => id && existingIdsSet.has(id));
+
+        const paidAmount = parseFloat(card.paidDetails?.[0]?.paid_amount || '0') || 0;
+        const actualAmount = parseFloat(card.paidDetails?.[0]?.actual_amount || '0') || 0;
+        const mode = card.paidDetails?.[0]?.mode || 'cash';
+        const time = card.paidDetails?.[0]?.period || primaryOrder?.created_at || '';
+        const tableNo = primaryOrder?.table_no !== undefined ? String(primaryOrder.table_no) : '';
+        const tablePlace = primaryOrder?.table_place || '';
+
+        const items = card.orderItems || [];
+        const itemSummary = items.map((i: any) => `${i.item_name} (x${i.item_quantity})`).join(', ');
+
+        return {
+          orderId: orderIdStr,
+          orderRefId: orderRefId,
+          tableNo: tableNo,
+          tablePlace: tablePlace,
+          itemSummary: itemSummary,
+          itemCount: items.length,
+          paidAmount: paidAmount,
+          actualAmount: actualAmount,
+          paymentMode: mode,
+          time: time,
+          status: alreadyInOtherDb ? 'already_synced' : 'missing',
+          selected: !alreadyInOtherDb,
+          originalDto: card
+        };
+      });
+
+      const missingCount = this.syncOrderItems.filter(i => i.status === 'missing').length;
+      const syncedCount = this.syncOrderItems.filter(i => i.status === 'already_synced').length;
+      this.syncFilterTab = missingCount > 0 ? 'missing' : 'all';
+      this.syncStatusMessage = `Inspection complete: ${syncedCount} already in Other DB, ${missingCount} missing & ready to push.`;
+    } catch (e: any) {
+      console.error('Error checking existing orders in other DB:', e);
+      this.syncOrderItems = (this.paidOrderList || []).map((card: PaidFileOrderDto) => {
+        const primaryOrder = card.order && card.order[0] ? card.order[0] : null;
+        const orderIdStr = this.getCardIdsString(card.order) || (primaryOrder?.id ? String(primaryOrder.id) : 'N/A');
+        const paidAmount = parseFloat(card.paidDetails?.[0]?.paid_amount || '0') || 0;
+        const actualAmount = parseFloat(card.paidDetails?.[0]?.actual_amount || '0') || 0;
+        const mode = card.paidDetails?.[0]?.mode || 'cash';
+        const items = card.orderItems || [];
+        const itemSummary = items.map((i: any) => `${i.item_name} (x${i.item_quantity})`).join(', ');
+
+        return {
+          orderId: orderIdStr,
+          orderRefId: primaryOrder?.order_ref_id || '',
+          tableNo: primaryOrder?.table_no !== undefined ? String(primaryOrder.table_no) : '',
+          tablePlace: primaryOrder?.table_place || '',
+          itemSummary: itemSummary,
+          itemCount: items.length,
+          paidAmount: paidAmount,
+          actualAmount: actualAmount,
+          paymentMode: mode,
+          time: card.paidDetails?.[0]?.period || primaryOrder?.created_at || '',
+          status: 'missing',
+          selected: true,
+          originalDto: card
+        };
+      });
+      this.syncStatusMessage = 'Could not inspect other DB automatically. All orders are marked for sync (select which to push).';
+    } finally {
+      this.isCheckingOtherDbs = false;
+    }
+  }
+
+  closeSyncDatabasesModal(): void {
+    if (this.isPushingToQStash) return;
+    this.isSyncModalOpen = false;
+  }
+
+  toggleSelectAllSyncOrders(onlyMissing: boolean = true): void {
+    if (onlyMissing) {
+      this.syncOrderItems.forEach(i => {
+        if (i.status === 'missing') i.selected = true;
+        else if (i.status === 'already_synced') i.selected = false;
+      });
+    } else {
+      const allSelected = this.syncOrderItems.every(i => i.selected);
+      this.syncOrderItems.forEach(i => i.selected = !allSelected);
+    }
+  }
+
+  get selectedSyncOrdersCount(): number {
+    return this.syncOrderItems.filter(i => i.selected).length;
+  }
+
+  get missingSyncOrdersCount(): number {
+    return this.syncOrderItems.filter(i => i.status === 'missing').length;
+  }
+
+  get alreadySyncedOrdersCount(): number {
+    return this.syncOrderItems.filter(i => i.status === 'already_synced').length;
+  }
+
+  get filteredSyncOrderItems(): QStashSyncOrderItem[] {
+    let list = this.syncOrderItems;
+
+    if (this.syncFilterTab === 'missing') {
+      list = list.filter(i => i.status === 'missing' || i.status === 'failed');
+    } else if (this.syncFilterTab === 'already_synced') {
+      list = list.filter(i => i.status === 'already_synced' || i.status === 'synced');
+    }
+
+    if (this.syncSearchQuery && this.syncSearchQuery.trim()) {
+      const q = this.syncSearchQuery.toLowerCase().trim();
+      list = list.filter(i =>
+        i.orderId.toLowerCase().includes(q) ||
+        (i.orderRefId && String(i.orderRefId).toLowerCase().includes(q)) ||
+        (i.tableNo && i.tableNo.toLowerCase().includes(q)) ||
+        (i.paymentMode && i.paymentMode.toLowerCase().includes(q)) ||
+        (i.itemSummary && i.itemSummary.toLowerCase().includes(q))
+      );
+    }
+
+    return list;
+  }
+
+  async executePushToQStash(): Promise<void> {
+    const selectedItems = this.syncOrderItems.filter(item => item.selected && item.status !== 'synced');
+    if (selectedItems.length === 0) return;
+
+    this.isPushingToQStash = true;
+    this.syncProgressPercentage = 0;
+    this.syncSuccessCount = 0;
+    this.syncFailCount = 0;
+
+    const total = selectedItems.length;
+
+    for (let i = 0; i < total; i++) {
+      const item = selectedItems[i];
+      this.syncStatusMessage = `[${i + 1}/${total}] Pushing Order #${item.orderId} to Upstash QStash (Dashboard & Stocks)...`;
+
+      try {
+        const payload = this.prepareQStashPayload(
+          item.originalDto,
+          item.actualAmount,
+          item.paidAmount,
+          item.paymentMode
+        );
+
+        if (!payload) {
+          throw new Error('Failed to generate QStash payload.');
+        }
+
+        await firstValueFrom(this.dataService.postToQStash(payload));
+        item.status = 'synced';
+        item.selected = false;
+        this.syncSuccessCount++;
+      } catch (err: any) {
+        console.error(`Error pushing order #${item.orderId} to QStash:`, err);
+        item.status = 'failed';
+        item.errorMessage = err?.message || 'QStash push failed';
+        this.syncFailCount++;
+      }
+
+      this.syncProgressPercentage = Math.round(((i + 1) / total) * 100);
+    }
+
+    this.isPushingToQStash = false;
+    this.syncStatusMessage = `Sync Completed: ${this.syncSuccessCount} order(s) successfully pushed to QStash.${this.syncFailCount > 0 ? ` (${this.syncFailCount} failed)` : ''}`;
   }
 
   filterSummaryItems() {
@@ -1043,24 +1300,24 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-   showInvoice(invoiceData: any) {
-    let customer_detail:any ={}
+  showInvoice(invoiceData: any) {
+    let customer_detail: any = {}
     this.printValue = invoiceData
-    if(invoiceData.order[0].customer_number != ""){
-   this.getMemberShipDetails(invoiceData.order[0].customer_number);
+    if (invoiceData.order[0].customer_number != "") {
+      this.getMemberShipDetails(invoiceData.order[0].customer_number);
     }
-    else{
+    else {
       this.openPopup();
     }
-   
+
   }
 
   getMemberShipDetails(customerNumber: any) {
     this.showSpinner = true;
-    this.customerService.getCustomerDetailsWithPointsAndMemberShipByNumber(customerNumber).subscribe((response:any) => {
-      if (response.data.kubera_profile_customer_details.length > 0) {  
-        this.printValue.customer_detail = response.data.kubera_profile_customer_details[0]  
-        this.printValue.isDiscount = true 
+    this.customerService.getCustomerDetailsWithPointsAndMemberShipByNumber(customerNumber).subscribe((response: any) => {
+      if (response.data.kubera_profile_customer_details.length > 0) {
+        this.printValue.customer_detail = response.data.kubera_profile_customer_details[0]
+        this.printValue.isDiscount = true
       }
       this.showSpinner = false;
       this.openPopup();
@@ -1079,7 +1336,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
       return;
     }
     this.isSyncingPaid = true;
-    
+
     try {
       this.showPaidSpinner = true;
       const folderPath = '/orders/paid_orders/'; // Replace with the desired folder path
@@ -1096,7 +1353,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
         order.order = (await respo).headers1
         order.orderItems = (await respo).headers2
         order.paidDetails = (await respo).headers3
-        
+
         this.paidOrderList.push(order);
         console.log("respo - ", (await respo).headers1)
         this.TotalPaidAmount = this.TotalPaidAmount + parseFloat(order.paidDetails[0].paid_amount);
@@ -1168,7 +1425,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
       this.getCheckOutOrders();
       return;
     }
-    
+
     //this.ApprovalOrderList = []
     this.showSpinner = true;
     const folderPath = '/orders/checkout_orders/'; // Replace with the desired folder path
@@ -1247,7 +1504,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-    paidOrderReport() {
+  paidOrderReport() {
     this.generateAdvancedConsolidatedPdfReport(this.paidOrderList, this.reportAmounts);
   }
   selectTab(tabName: string): void {
@@ -1326,22 +1583,29 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
     this.TotalDeliveryOrders = 0;
     let online = 0;
     let cash = 0;
+    let totalPaid = 0;
+    let totalActual = 0;
     for (const card of this.paidOrderList || []) {
       const mode = String(card?.paidDetails?.[0]?.mode || '');
-      const amt = parseFloat(String(card?.paidDetails?.[0]?.paid_amount || '0')) || 0;
+      const paidAmt = parseFloat(String(card?.paidDetails?.[0]?.paid_amount || '0')) || 0;
+      const actualAmt = parseFloat(String(card?.paidDetails?.[0]?.actual_amount || '0')) || 0;
+      totalPaid += paidAmt;
+      totalActual += actualAmt;
       if (this.isDeliveryPaidCard(card) || mode === 'delivery') {
-        this.TotalDeliveryAmount += amt;
+        this.TotalDeliveryAmount += paidAmt;
         this.TotalDeliveryOrders += 1;
       } else if (mode === 'cash') {
-        cash += amt;
+        cash += paidAmt;
       } else {
-        online += amt;
+        online += paidAmt;
       }
     }
-    // Keep cash/online in sync when list is the source of truth (DB path already set paid/actual)
+    // Keep cash, online, paid, and actual amounts 100% in sync with the deduplicated orders list
     if ((this.paidOrderList || []).length) {
       this.TotalCashAmount = cash;
       this.TotalOnlineAMpunt = online;
+      this.TotalPaidAmount = totalPaid;
+      this.TotalActualAmount = totalActual;
     }
   }
 
@@ -1425,99 +1689,92 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
   isPopupOpen = false;
   isPaymentTypePopupOpen = false;
   selectedOrder: any;
-  selected_customer_number:any
-  new_loyalty_points:any = 0
+  selected_customer_number: any
+  new_loyalty_points: any = 0
   trigger_loyalty_Call: boolean = false;
   openPopup(): void {
-  
+
     this.isPopupOpen = true;
   }
 
   closePopup(): void {
     this.isPopupOpen = false;
   }
-  customer_Details:any={}
-  customerName:any='loading..'
-  existing_loyalty_points:any='loading..'
-  membership_Status:any='';
+  customer_Details: any = {}
+  customerName: any = 'loading..'
+  existing_loyalty_points: any = 'loading..'
+  membership_Status: any = '';
 
-clearAllFields()  {
-this.customer_Details = {};
-this.customerName = 'loading..';
-this.existing_loyalty_points = 'loading..';
-}
+  clearAllFields() {
+    this.customer_Details = {};
+    this.customerName = 'loading..';
+    this.existing_loyalty_points = 'loading..';
+  }
   paymentDone(order: any) {
     this.clearAllFields()
     this.selected_customer_number = order.order.find((obj: any) => obj.customer_number !== "")?.customer_number || "";
     this.isPaymentTypePopupOpen = true;
     this.selectedOrder = order;
-    if( this.selected_customer_number != "")
-    {
-      if(order.customer_detail!=null)
-      {
+    if (this.selected_customer_number != "") {
+      if (order.customer_detail != null) {
         this.trigger_loyalty_Call = true
         // this.getCustomerDetailsByNumber(this.selected_customer_number)
         this.customer_Details = order.customer_detail
-       this.customerName =  this.customer_Details.name 
-       this.existing_loyalty_points =  this.customer_Details.customer_points[0].available_points
-       if( this.customer_Details.customer_member_ship!=null)
-       {
-        this.membership_Status = this.isMemberShipStatus( this.customer_Details.customer_member_ship)
-       }else{
-        this.membership_Status = "No Membership"
-       }
-      
-      }else
-      {
-        
+        this.customerName = this.customer_Details.name
+        this.existing_loyalty_points = this.customer_Details.customer_points[0].available_points
+        if (this.customer_Details.customer_member_ship != null) {
+          this.membership_Status = this.isMemberShipStatus(this.customer_Details.customer_member_ship)
+        } else {
+          this.membership_Status = "No Membership"
+        }
+
+      } else {
+
         this.getCustomerDetailsByNumber(this.selected_customer_number, order)
       }
 
 
 
-    }else
-    {
+    } else {
       this.trigger_loyalty_Call = false
     }
-    
+
   }
 
 
-  isMemberShipStatus(memberShip:any){
+  isMemberShipStatus(memberShip: any) {
     let expiryDateParts = memberShip.expiry_date.split("-");
-let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDateParts[2]);
+    let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDateParts[2]);
     let today = new Date();
     today.setHours(0, 0, 0, 0); // set time to midnight
     expiryDate.setHours(0, 0, 0, 0); // set time to midnight
-    
+
     if (expiryDate >= today) {
       return "Active";
     } else {
       return "Expired";
     }
   }
-  
 
-  getCustomerDetailsByNumber(customer_number: any, order:any) {
+
+  getCustomerDetailsByNumber(customer_number: any, order: any) {
     this.showSpinner = true;
-    this.customerService.getCustomerDetailsWithPointsAndMemberShipByNumber( this.selected_customer_number).subscribe((response) => {
+    this.customerService.getCustomerDetailsWithPointsAndMemberShipByNumber(this.selected_customer_number).subscribe((response) => {
       if (response.data.kubera_profile_customer_details.length > 0) {
 
-      this.customer_Details = response.data.kubera_profile_customer_details[0]  
-      this.customerName =  this.customer_Details.name 
-      this.existing_loyalty_points =  this.customer_Details.customer_points[0].available_points
-      this.trigger_loyalty_Call = true
-      if( this.customer_Details.customer_member_ship!=null)
-        {
-         this. membership_Status = this.isMemberShipStatus( this.customer_Details.customer_member_ship)
-         order.customer_detail = response.data.kubera_profile_customer_details[0]  
-         order.isDiscount = true 
-        }else{
-         this. membership_Status = "No Membership"
+        this.customer_Details = response.data.kubera_profile_customer_details[0]
+        this.customerName = this.customer_Details.name
+        this.existing_loyalty_points = this.customer_Details.customer_points[0].available_points
+        this.trigger_loyalty_Call = true
+        if (this.customer_Details.customer_member_ship != null) {
+          this.membership_Status = this.isMemberShipStatus(this.customer_Details.customer_member_ship)
+          order.customer_detail = response.data.kubera_profile_customer_details[0]
+          order.isDiscount = true
+        } else {
+          this.membership_Status = "No Membership"
         }
       }
-      else
-      {
+      else {
         this.trigger_loyalty_Call = false
         this.customerName = "user not found"
       }
@@ -1662,15 +1919,15 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
     paymentType.actual_amount = this.formatStringWithTwoDecimalPlaces(this.getActualAmount(data.orderItems));
     paymentType.mode = this.paymentMode
     paymentType.period = this.sharedService.updateCurrentDateTimeInIST();
-    if(data.customer_detail != null){
-      this.addDiscountToActualAmount(data, paymentType )
+    if (data.customer_detail != null) {
+      this.addDiscountToActualAmount(data, paymentType)
     }
     const csvOrderTableDataCsv = this.objectsToCsv2(data.order);
     const orderItemTableDataListCsv = this.objectsToCsv2(data.orderItems);
     const paymentTypeListCsv = this.objectsToCsv2([paymentType]);
     const orderTableCsvData = paymentTypeListCsv + "\n" + csvOrderTableDataCsv + "\n" + orderItemTableDataListCsv
     const orderTableFilePath = '/orders/paid_orders/' + fileName;
-    let order_ids =  data.order.map((obj: any) => obj.id).join(',')
+    let order_ids = data.order.map((obj: any) => obj.id).join(',')
     attachment.content = orderTableCsvData
     attachment.fileName = fileName
     request.recipient = "cafekubera2223@gmail.com";
@@ -1686,30 +1943,28 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
       kubera_payment_details_insert_input.paid_amount = parseFloat(paymentType.paid_amount);
       kubera_payment_details_insert_input.actual_amount = parseFloat(paymentType.actual_amount);
       kubera_payment_details_insert_input.created_at = this.sharedService.updateCurrentDateInIST();
-      kubera_payment_details_insert_input.created_time =  paymentType.period;
-      kubera_payment_details_insert_input.bill_no =  data.order[0].billNo;
+      kubera_payment_details_insert_input.created_time = paymentType.period;
+      kubera_payment_details_insert_input.bill_no = data.order[0].billNo;
       this.graphqlService.insertPaymentDetails(kubera_payment_details_insert_input).subscribe();
     }
     //need add the points to the profile and sen mail to the customer
-    if(this.trigger_loyalty_Call)
-    {
+    if (this.trigger_loyalty_Call) {
       this.createLoyaltyPoints(data, this.amount, data.order[0].billNo);
     }
-  
+
   }
-  createLoyaltyPoints(value:any, paid_amount:any, bill_no:any)
-  {
+  createLoyaltyPoints(value: any, paid_amount: any, bill_no: any) {
     this.showSpinner = true;
     let customer_payment_details: any = {};
     let customerPointHistory: any = {};
-    let new_redeem_points =  this.customer_Details.customer_points[0].available_points + this.new_loyalty_points
+    let new_redeem_points = this.customer_Details.customer_points[0].available_points + this.new_loyalty_points
     let new_total_points = this.customer_Details.customer_points[0].total_points + this.new_loyalty_points
     customerPointHistory.new_redeem_points = new_redeem_points
     customerPointHistory.old_redeem_points = this.customer_Details.customer_points[0].available_points
     customerPointHistory.point_status = 'added'
     customerPointHistory.redeem_points = this.new_loyalty_points
     customerPointHistory.redeem_waiter = 'admin',
-    customerPointHistory.redeem_date=  this.sharedService.formatDateAsString( new Date()) 
+      customerPointHistory.redeem_date = this.sharedService.formatDateAsString(new Date())
     customerPointHistory.customer_details_id = this.customer_Details.id
     let data = {
       data: customerPointHistory
@@ -1720,20 +1975,20 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
     customer_payment_details.customer_point_history = data
     customer_payment_details.customer_details_id = this.customer_Details.id
     this.customerService.createCustomerPaymentDetailsAndHistory(customer_payment_details).subscribe();
-    this.customerService.updateCustomerPointsAndDetails(this.customer_Details.id, new_redeem_points,new_total_points).subscribe();
+    this.customerService.updateCustomerPointsAndDetails(this.customer_Details.id, new_redeem_points, new_total_points).subscribe();
     this.sendMailToCustomerForLoyaltyPoints(this.customer_Details, new_redeem_points, this.new_loyalty_points)
-   
+
   }
   async sendMailToCustomerForLoyaltyPoints(customer_detail: any, new_redeem_points: any, new_loyalty_points: any) {
 
     let request: any = {};
     request.recipient = customer_detail.email_id;
-    request.msgBody = "Hey! " + customer_detail.name +"," + "\n Thank you for visiting Cafe Kubera. We added " 
-    + new_loyalty_points + " loyalty points to your account. Currently you have Total of " + new_redeem_points + " points in you account."
+    request.msgBody = "Hey! " + customer_detail.name + "," + "\n Thank you for visiting Cafe Kubera. We added "
+      + new_loyalty_points + " loyalty points to your account. Currently you have Total of " + new_redeem_points + " points in you account."
       + " \n\nThanks and Regards,\nCAFE KUBERA,\n3rd line, near Guru Nanak Colony,\nKanaka Durga Gazetted Officers Colony, \nGuru Nanak Colony, Vijayawada, Andhra Pradesh 520007.\ncontact: 9652544239";
     request.subject = "Thank you for visiting Cafe Kubera"
     this.dataService.SendSimpleMail(request).subscribe();
-    
+
 
   }
   async sendMailAdminPaymentOrder(data: any) {
@@ -1764,32 +2019,30 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
   }
 
 
-  isMemberShipValid(memberShip:any){
+  isMemberShipValid(memberShip: any) {
     let expiryDateParts = memberShip.expiry_date.split("-");
-let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDateParts[2]);
+    let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDateParts[2]);
     let today = new Date();
     today.setHours(0, 0, 0, 0); // set time to midnight
     expiryDate.setHours(0, 0, 0, 0); // set time to midnight
-    
+
     if (expiryDate >= today) {
       return true;
     } else {
       return false;
     }
   }
-  
 
-  addDiscountToActualAmount(data:any, paymentType:any)
-  {
-  let customer_details = data.customer_detail
-  if(customer_details.customer_member_ship != null && this.isMemberShipValid(customer_details.customer_member_ship))
-  {
-    let discountPercentage = 10
-    paymentType.un_discount_actualAmount =  paymentType.actual_amount;
-    paymentType.actual_amount =paymentType.actual_amount - (paymentType.actual_amount * 0.10);
-    paymentType.discountPercentage =  discountPercentage
+
+  addDiscountToActualAmount(data: any, paymentType: any) {
+    let customer_details = data.customer_detail
+    if (customer_details.customer_member_ship != null && this.isMemberShipValid(customer_details.customer_member_ship)) {
+      let discountPercentage = 10
+      paymentType.un_discount_actualAmount = paymentType.actual_amount;
+      paymentType.actual_amount = paymentType.actual_amount - (paymentType.actual_amount * 0.10);
+      paymentType.discountPercentage = discountPercentage
+    }
   }
-}
 
   prepareQStashPayload(data: any, actualAmount: number, paidAmount: number, paymentMode: string): any {
     try {
@@ -1804,8 +2057,12 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
       };
 
       const orderData = (data.order || []).map((o: any) => {
+        let orderIdNum = o.original_id ? Number(o.original_id) : Number(o.id);
+        if (isNaN(orderIdNum)) {
+          orderIdNum = primaryOrderId || 0;
+        }
         return {
-          id: o.original_id ? Number(o.original_id) : (o.id ? Number(o.id) : null),
+          id: orderIdNum,
           order_ref_id: o.order_ref_id ? Number(o.order_ref_id) : 0,
           table_no: parseTableNo(o.table_no),
           table_place: o.table_place || "",
@@ -1835,10 +2092,13 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
         };
       });
 
-      let billNoRaw = data.order && data.order[0]?.billNo;
-      let billNo = billNoRaw ? String(billNoRaw) : "";
+      let billNoRaw = (data.order && (data.order[0]?.billNo || data.order[0]?.bill_no)) || "";
+      let billNo = billNoRaw ? String(billNoRaw) : (primaryOrderId ? String(primaryOrderId) : "");
 
       const modeMapped = paymentMode === 'online' ? 'Card' : (paymentMode === 'cash' ? 'Cash' : paymentMode);
+      const createdTime = (data.paidDetails && data.paidDetails[0]?.period) 
+        ? data.paidDetails[0].period 
+        : this.sharedService.updateCurrentDateTimeInIST();
 
       const paymentData = [
         {
@@ -1848,7 +2108,7 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
           actual_amount: actualAmount,
           paid_amount: paidAmount,
           created_at: this.sharedService.updateCurrentDateInIST(),
-          created_time: this.sharedService.updateCurrentDateTimeInIST()
+          created_time: createdTime
         }
       ];
 
@@ -1886,8 +2146,8 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
     paymentType.actual_amount = this.formatStringWithTwoDecimalPlaces(this.getActualAmount(data.orderItems));
     paymentType.mode = this.paymentMode
     paymentType.period = this.sharedService.updateCurrentDateTimeInIST();
-    if(data.customer_detail != null){
-      this.addDiscountToActualAmount(data, paymentType )
+    if (data.customer_detail != null) {
+      this.addDiscountToActualAmount(data, paymentType)
     }
 
     // Prepare QStash payload before database/file operations
@@ -1929,8 +2189,8 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
               this.sendMailPaymentOrder(data);
               setTimeout(() => { this.closePaymentTypePopup(); this.refreshOrder(); }, 3000);
             }
-          }, (err: any) => { 
-            console.error('Error updating status:', err); 
+          }, (err: any) => {
+            console.error('Error updating status:', err);
             if (!hasError) {
               hasError = true;
               this.showSpinner = false;
@@ -2032,8 +2292,8 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
               this.sendMailAdminPaymentOrder(data);
               setTimeout(() => { this.closeOwnerPasswordPopup(); this.refreshOrder(); }, 3000);
             }
-          }, (err: any) => { 
-            console.error('Error updating status:', err); 
+          }, (err: any) => {
+            console.error('Error updating status:', err);
             if (!hasError) {
               hasError = true;
               this.showSpinner = false;
@@ -2120,7 +2380,7 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
   username: any
   editOrder: any
   editableOrder: any
-  originalEditOrder:any;
+  originalEditOrder: any;
   openEditOrderPasswordPopup(order: any) {
     this.editOrder = order;
     if (!this.apiEditStatus) {
@@ -2214,7 +2474,7 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
     this.editableOrder = order
     this.originalEditOrder = {
       filePath: file.name,
-      order: JSON.parse(JSON.stringify( (await respo).headers1)),
+      order: JSON.parse(JSON.stringify((await respo).headers1)),
       orderItems: JSON.parse(JSON.stringify((await respo).headers2))
     };
     this.editMode = new Array(this.editableOrder.orderItems.length).fill(false);
@@ -2266,9 +2526,9 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
             let assignedQty = (index === 0) ? targetQty : 0;
             updatePayloads.push({
               where: { id: { _eq: id } },
-              _set: { 
-                item_quantity: Math.floor(assignedQty), 
-                item_cost: item.item_cost.toString() 
+              _set: {
+                item_quantity: Math.floor(assignedQty),
+                item_cost: item.item_cost.toString()
               }
             });
           });
@@ -2285,10 +2545,10 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
       let orderUpdates: any[] = [];
       orderUpdates.push({
         where: { id: { _eq: primaryOrderId } },
-        _set: { 
-          order_summary_amount: newSummary, 
-          order_additional_service_amount: newAdditional, 
-          order_total_amount: newTotal 
+        _set: {
+          order_summary_amount: newSummary,
+          order_additional_service_amount: newAdditional,
+          order_total_amount: newTotal
         }
       });
 
@@ -2314,8 +2574,8 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
       // 4. Execute single batched GraphQL call
       this.graphqlService.batchEditOrder(updatePayloads, orderUpdates).subscribe(() => {
         finalize();
-      }, (err: any) => { 
-        console.error('Error batch updating order:', err); 
+      }, (err: any) => {
+        console.error('Error batch updating order:', err);
         finalize(); // Always refresh to sync UI with whatever the DB state is
       });
 
@@ -2345,24 +2605,23 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
     });
 
   }
-   isDST(date: Date): boolean {
+  isDST(date: Date): boolean {
     // DST in India is typically from the last Sunday of March to the last Sunday of October.
     // However, these dates can vary slightly from year to year.
-  
+
     // Get the year and month of the given date
     const year = date.getFullYear();
     const month = date.getMonth();
-  
+
     // Determine the last Sunday of March and October
     const lastSundayOfMarch = new Date(year, 2, 31 - (date.getDate() - 1) % 7);
     const lastSundayOfOctober = new Date(year, 9, 31 - (date.getDate() - 1) % 7);
-  
+
     // Check if the given date falls within the DST period
     return date >= lastSundayOfMarch && date < lastSundayOfOctober;
   }
 
-  sendMailForEditOrder()
-  {
+  sendMailForEditOrder() {
     const currentDate = new Date();
 
     // Detect the user's local timezone
@@ -2376,10 +2635,10 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
     this.originalEditOrder
     let items = this.editableOrder.orderItems
     let originalItems = this.originalEditOrder.orderItems
-     let items_message = "\n\n\n\n"
+    let items_message = "\n\n\n\n"
     for (let i = 0; i < items.length; i++) {
       if (originalItems[i].item_quantity !== items[i].item_quantity) {
-      items_message = items_message + " "+ items[i].item_name +" |  old quantity - " + originalItems[i].item_quantity + " | new quantity - " + items[i].item_quantity + "\n\n"
+        items_message = items_message + " " + items[i].item_name + " |  old quantity - " + originalItems[i].item_quantity + " | new quantity - " + items[i].item_quantity + "\n\n"
       }
     }
 
@@ -2446,17 +2705,17 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
     this.showEditRevokeAlert = true;
     // Hide the alert message after 10 minutes (600,000 ms)
     setTimeout(() => {
-     
+
       this.showEditRevokeAlert = false;
     }, 5000); // 10 minutes = 600000 ms
   }
 
-  showBellMessage(msg:any) {
+  showBellMessage(msg: any) {
     this.showBellmsgAlert = true;
     this.bell_msg = msg;
     this.bellSound.play()
-    navigator.vibrate([200, 100, 200]);  
-    this.addNewAlert( this.bell_msg )
+    navigator.vibrate([200, 100, 200]);
+    this.addNewAlert(this.bell_msg)
     // Hide the alert message after 10 minutes (600,000 ms)
     setTimeout(() => {
       if (this.alertMessages.length > 0) {
@@ -2478,303 +2737,302 @@ let expiryDate = new Date(expiryDateParts[0], expiryDateParts[1] - 1, expiryDate
     this.showBellmsgAlert = true;
   }
 
-  applyDiscount()
-  {
+  applyDiscount() {
     //update the paid order value
     this.editableOrder.orderItems
   }
 
-  
 
 
-showReportButton = false;
-checkReportButtonTime() {
-  const now = new Date();
 
-  const hours = now.getHours();
-  const minutes = now.getMinutes();
+  showReportButton = false;
+  checkReportButtonTime() {
+    const now = new Date();
 
-  const currentMinutes = hours * 60 + minutes;
+    const hours = now.getHours();
+    const minutes = now.getMinutes();
 
-  const startTime = 22 * 60 + 30; // 10:30 PM
-  const endTime = 2 * 60;         // 2:00 AM
+    const currentMinutes = hours * 60 + minutes;
 
-  // Time window crosses midnight (10:30 PM to 2:00 AM)
-  this.showReportButton =
-    currentMinutes >= startTime || currentMinutes < endTime;
-}
+    const startTime = 22 * 60 + 30; // 10:30 PM
+    const endTime = 2 * 60;         // 2:00 AM
 
-isReportPopupOpen = false;
+    // Time window crosses midnight (10:30 PM to 2:00 AM)
+    this.showReportButton =
+      currentMinutes >= startTime || currentMinutes < endTime;
+  }
 
-reportAmounts = {
-  swiggy: 0,
-  zomato: 0,
-  swiggyDineIn: 0,
-  dstrict: 0
-};
-openReportPopup() {
-  this.reportAmounts = {
+  isReportPopupOpen = false;
+
+  reportAmounts = {
     swiggy: 0,
     zomato: 0,
     swiggyDineIn: 0,
     dstrict: 0
   };
-  this.isReportPopupOpen = true;
-}
-
-closeReportPopup() {
-  this.isReportPopupOpen = false;
-}
-
-confirmReport() {
-  this.isReportPopupOpen = false;
-  this.generateAdvancedConsolidatedPdfReport(
-    this.paidOrderList, this.reportAmounts
-  
-  );
-}
-generateAdvancedConsolidatedPdfReport(
-
-  orders: PaidFileOrderDto[],
-  reportAmounts: {
-    swiggy: number;
-    zomato: number;
-    swiggyDineIn: number;
-    dstrict: number;
+  openReportPopup() {
+    this.reportAmounts = {
+      swiggy: 0,
+      zomato: 0,
+      swiggyDineIn: 0,
+      dstrict: 0
+    };
+    this.isReportPopupOpen = true;
   }
-) {
+
+  closeReportPopup() {
+    this.isReportPopupOpen = false;
+  }
+
+  confirmReport() {
+    this.isReportPopupOpen = false;
+    this.generateAdvancedConsolidatedPdfReport(
+      this.paidOrderList, this.reportAmounts
+
+    );
+  }
+  generateAdvancedConsolidatedPdfReport(
+
+    orders: PaidFileOrderDto[],
+    reportAmounts: {
+      swiggy: number;
+      zomato: number;
+      swiggyDineIn: number;
+      dstrict: number;
+    }
+  ) {
     this.showSpinner = false;
 
-  const pdf = new jsPDF('p', 'mm', 'a4');
+    const pdf = new jsPDF('p', 'mm', 'a4');
 
-  /* ================= HEADER ================= */
-  const now = new Date();
-  const paymentDate = this.selectedDateFilter || this.getTodayDateString();
+    /* ================= HEADER ================= */
+    const now = new Date();
+    const paymentDate = this.selectedDateFilter || this.getTodayDateString();
 
-  const headerDateTime = now.toLocaleString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true
-  });
-
-  const addHeader = (title: string) => {
-    pdf.setFontSize(14);
-    pdf.text(title, 14, 12);
-    pdf.setFontSize(9);
-    pdf.text(`Generated on: ${headerDateTime}`, 150, 12);
-    pdf.setDrawColor(200);
-    pdf.line(14, 14, 196, 14);
-  };
-
-  /* ================= PAGE 1 – AGGREGATE ITEMS ================= */
-  addHeader('Cafe Kubera - Aggregate Item Summary');
-
-  const itemAggregate: Record<string, { qty: number; amount: number }> = {};
-
-  orders.forEach(order => {
-    order.orderItems.forEach((item: any) => {
-      if (!itemAggregate[item.item_name]) {
-        itemAggregate[item.item_name] = { qty: 0, amount: 0 };
-      }
-      itemAggregate[item.item_name].qty += +item.item_quantity;
-      itemAggregate[item.item_name].amount +=
-        +item.item_quantity * +item.item_cost;
+    const headerDateTime = now.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
     });
-  });
 
-  autoTable(pdf, {
-    startY: 18,
-    head: [['Item', 'Total Qty', 'Total Amount']],
-    body: Object.keys(itemAggregate).map(key => [
-      key,
-      itemAggregate[key].qty,
-      itemAggregate[key].amount.toFixed(2)
-    ]),
-    styles: { fontSize: 10 }
-  });
+    const addHeader = (title: string) => {
+      pdf.setFontSize(14);
+      pdf.text(title, 14, 12);
+      pdf.setFontSize(9);
+      pdf.text(`Generated on: ${headerDateTime}`, 150, 12);
+      pdf.setDrawColor(200);
+      pdf.line(14, 14, 196, 14);
+    };
 
-  /* ================= PAGE 2 – DETAILED ORDERS ================= */
-  pdf.addPage();
-  addHeader('Cafe Kubera - Detailed Orders');
+    /* ================= PAGE 1 – AGGREGATE ITEMS ================= */
+    addHeader('Cafe Kubera - Aggregate Item Summary');
 
-  const detailRows: any[] = [];
+    const itemAggregate: Record<string, { qty: number; amount: number }> = {};
 
-  orders.forEach(order => {
-    const o = order.order?.[0];
-    const p = order.paidDetails?.[0];
-    if (!o || !p) return;
-
-    const diff = +p.actual_amount - +p.paid_amount;
-
-    order.orderItems.forEach((item: any) => {
-      detailRows.push([
-        o.billNo,
-        p.period,
-        p.mode,
-        p.actual_amount,
-        p.paid_amount,
-        diff.toFixed(2),
-        item.item_name,
-        item.item_quantity,
-        item.item_cost
-      ]);
+    orders.forEach(order => {
+      order.orderItems.forEach((item: any) => {
+        if (!itemAggregate[item.item_name]) {
+          itemAggregate[item.item_name] = { qty: 0, amount: 0 };
+        }
+        itemAggregate[item.item_name].qty += +item.item_quantity;
+        itemAggregate[item.item_name].amount +=
+          +item.item_quantity * +item.item_cost;
+      });
     });
-  });
 
-  autoTable(pdf, {
-    startY: 18,
-    head: [['Bill', 'Date', 'Mode', 'Actual', 'Paid', 'Diff', 'Item', 'Qty', 'Cost']],
-    body: detailRows,
-    styles: { fontSize: 7, cellPadding: 2 }
-  });
+    autoTable(pdf, {
+      startY: 18,
+      head: [['Item', 'Total Qty', 'Total Amount']],
+      body: Object.keys(itemAggregate).map(key => [
+        key,
+        itemAggregate[key].qty,
+        itemAggregate[key].amount.toFixed(2)
+      ]),
+      styles: { fontSize: 10 }
+    });
 
-  /* ================= PAGE 3 – PAYMENT SUMMARY ================= */
-  pdf.addPage();
-  addHeader('Cafe Kubera - Payment Summary');
+    /* ================= PAGE 2 – DETAILED ORDERS ================= */
+    pdf.addPage();
+    addHeader('Cafe Kubera - Detailed Orders');
 
-  let totalActual = 0;
-  let totalPaid = 0;
-  let cashTotal = 0;
-  let onlineTotal = 0;
+    const detailRows: any[] = [];
 
-  orders.forEach(o => {
-    const p = o.paidDetails?.[0];
-    if (!p) return;
+    orders.forEach(order => {
+      const o = order.order?.[0];
+      const p = order.paidDetails?.[0];
+      if (!o || !p) return;
 
-    totalActual += +p.actual_amount;
-    totalPaid += +p.paid_amount;
+      const diff = +p.actual_amount - +p.paid_amount;
 
-    p.mode === 'cash'
-      ? cashTotal += +p.paid_amount
-      : onlineTotal += +p.paid_amount;
-  });
+      order.orderItems.forEach((item: any) => {
+        detailRows.push([
+          o.billNo,
+          p.period,
+          p.mode,
+          p.actual_amount,
+          p.paid_amount,
+          diff.toFixed(2),
+          item.item_name,
+          item.item_quantity,
+          item.item_cost
+        ]);
+      });
+    });
 
-  const totalDifference = totalActual - totalPaid;
+    autoTable(pdf, {
+      startY: 18,
+      head: [['Bill', 'Date', 'Mode', 'Actual', 'Paid', 'Diff', 'Item', 'Qty', 'Cost']],
+      body: detailRows,
+      styles: { fontSize: 7, cellPadding: 2 }
+    });
 
-  /* ---------- PAYMENT SUMMARY TABLE ---------- */
-  autoTable(pdf, {
-    startY: 20,
-    head: [['Description', 'Amount']],
-    body: [
-      ['Total Actual Amount', totalActual.toFixed(2)],
-      ['Total Paid Amount', totalPaid.toFixed(2)],
-      ['Difference', totalDifference.toFixed(2)],
-      ['Cash Payments', cashTotal.toFixed(2)],
-      ['Online Payments', onlineTotal.toFixed(2)]
-    ],
-    styles: { fontSize: 11 },
-    didParseCell(data) {
-      if (data.section === 'body' && data.row.index === 1) {
-        data.cell.styles.fontStyle = 'bold'; // Total Paid
+    /* ================= PAGE 3 – PAYMENT SUMMARY ================= */
+    pdf.addPage();
+    addHeader('Cafe Kubera - Payment Summary');
+
+    let totalActual = 0;
+    let totalPaid = 0;
+    let cashTotal = 0;
+    let onlineTotal = 0;
+
+    orders.forEach(o => {
+      const p = o.paidDetails?.[0];
+      if (!p) return;
+
+      totalActual += +p.actual_amount;
+      totalPaid += +p.paid_amount;
+
+      p.mode === 'cash'
+        ? cashTotal += +p.paid_amount
+        : onlineTotal += +p.paid_amount;
+    });
+
+    const totalDifference = totalActual - totalPaid;
+
+    /* ---------- PAYMENT SUMMARY TABLE ---------- */
+    autoTable(pdf, {
+      startY: 20,
+      head: [['Description', 'Amount']],
+      body: [
+        ['Total Actual Amount', totalActual.toFixed(2)],
+        ['Total Paid Amount', totalPaid.toFixed(2)],
+        ['Difference', totalDifference.toFixed(2)],
+        ['Cash Payments', cashTotal.toFixed(2)],
+        ['Online Payments', onlineTotal.toFixed(2)]
+      ],
+      styles: { fontSize: 11 },
+      didParseCell(data) {
+        if (data.section === 'body' && data.row.index === 1) {
+          data.cell.styles.fontStyle = 'bold'; // Total Paid
+        }
       }
-    }
-  });
+    });
 
-  /* ---------- ONLINE PLATFORM SETTLEMENT ---------- */
-  const platformTotal =
-    reportAmounts.swiggy +
-    reportAmounts.zomato +
-    reportAmounts.swiggyDineIn +
-    reportAmounts.dstrict;
+    /* ---------- ONLINE PLATFORM SETTLEMENT ---------- */
+    const platformTotal =
+      reportAmounts.swiggy +
+      reportAmounts.zomato +
+      reportAmounts.swiggyDineIn +
+      reportAmounts.dstrict;
 
-  const platformStartY = (pdf as any).lastAutoTable.finalY + 8;
+    const platformStartY = (pdf as any).lastAutoTable.finalY + 8;
 
-  pdf.setFontSize(12);
-  pdf.text('Online Platform Settlement', 14, platformStartY);
+    pdf.setFontSize(12);
+    pdf.text('Online Platform Settlement', 14, platformStartY);
 
-  autoTable(pdf, {
-    startY: platformStartY + 4,
-    head: [['Platform', 'Amount']],
-    body: [
-      ['Swiggy', reportAmounts.swiggy.toFixed(2)],
-      ['Zomato', reportAmounts.zomato.toFixed(2)],
-      ['Swiggy Dine-In', reportAmounts.swiggyDineIn.toFixed(2)],
-      ['Dstrict', reportAmounts.dstrict.toFixed(2)],
-      ['Platform Total', platformTotal.toFixed(2)]
-    ],
-    styles: { fontSize: 11 },
-    didParseCell(data) {
-      if (data.section === 'body' && data.row.index === 4) {
-        data.cell.styles.fontStyle = 'bold';
+    autoTable(pdf, {
+      startY: platformStartY + 4,
+      head: [['Platform', 'Amount']],
+      body: [
+        ['Swiggy', reportAmounts.swiggy.toFixed(2)],
+        ['Zomato', reportAmounts.zomato.toFixed(2)],
+        ['Swiggy Dine-In', reportAmounts.swiggyDineIn.toFixed(2)],
+        ['Dstrict', reportAmounts.dstrict.toFixed(2)],
+        ['Platform Total', platformTotal.toFixed(2)]
+      ],
+      styles: { fontSize: 11 },
+      didParseCell(data) {
+        if (data.section === 'body' && data.row.index === 4) {
+          data.cell.styles.fontStyle = 'bold';
+        }
       }
-    }
-  });
+    });
 
-  /* ---------- GRAND TOTAL ---------- */
-  const grandTotal = totalPaid + platformTotal;
-  const grandTotalY = (pdf as any).lastAutoTable.finalY + 8;
+    /* ---------- GRAND TOTAL ---------- */
+    const grandTotal = totalPaid + platformTotal;
+    const grandTotalY = (pdf as any).lastAutoTable.finalY + 8;
 
-  autoTable(pdf, {
-    startY: grandTotalY,
-    head: [['Final Summary', 'Amount']],
-    body: [
-      ['Grand Total Collected', grandTotal.toFixed(2)]
-    ],
-    styles: {
-      fontSize: 12,
-      fontStyle: 'bold'
-    }
-  });
+    autoTable(pdf, {
+      startY: grandTotalY,
+      head: [['Final Summary', 'Amount']],
+      body: [
+        ['Grand Total Collected', grandTotal.toFixed(2)]
+      ],
+      styles: {
+        fontSize: 12,
+        fontStyle: 'bold'
+      }
+    });
 
-  /* ================= DATA FOR EMAIL ================= */
-  const page3Summary = {
-    reportDate: paymentDate,
-    totalOrders: orders.length,
-    totalActual,
-    totalPaid,
-    totalDifference,
-    cashTotal,
-    onlineTotal,
-    platforms: reportAmounts
-  };
- 
-  /* ================= INSERT DAILY SALES REPORT TO HASURA ================= */
-  const dailyReportPayload = {
-    report_date: paymentDate,
-    total_orders: orders.length,
-    total_actual: totalActual,
-    total_paid: totalPaid,
-    difference: totalDifference,
-    cash_amount: cashTotal,
-    online_amount: onlineTotal,
-    swiggy_amount: reportAmounts.swiggy,
-    zomato_amount: reportAmounts.zomato,
-    swiggy_dine_in_amount: reportAmounts.swiggyDineIn,
-    dstrict_amount: reportAmounts.dstrict,
-    platform_total: platformTotal,
-    grand_total: grandTotal
-  };
+    /* ================= DATA FOR EMAIL ================= */
+    const page3Summary = {
+      reportDate: paymentDate,
+      totalOrders: orders.length,
+      totalActual,
+      totalPaid,
+      totalDifference,
+      cashTotal,
+      onlineTotal,
+      platforms: reportAmounts
+    };
 
-  this.hasuraDataService.insertDailySalesReport(dailyReportPayload).subscribe({
-    next: (res) => {
-      console.log('Daily sales report inserted successfully:', res);
-    },
-    error: (err) => {
-      console.error('Error inserting daily sales report:', err);
-    }
-  });
+    /* ================= INSERT DAILY SALES REPORT TO HASURA ================= */
+    const dailyReportPayload = {
+      report_date: paymentDate,
+      total_orders: orders.length,
+      total_actual: totalActual,
+      total_paid: totalPaid,
+      difference: totalDifference,
+      cash_amount: cashTotal,
+      online_amount: onlineTotal,
+      swiggy_amount: reportAmounts.swiggy,
+      zomato_amount: reportAmounts.zomato,
+      swiggy_dine_in_amount: reportAmounts.swiggyDineIn,
+      dstrict_amount: reportAmounts.dstrict,
+      platform_total: platformTotal,
+      grand_total: grandTotal
+    };
 
-  /* ================= SEND EMAIL ================= */
-  this.sendReportEmail(pdf, page3Summary);
-  this.sendStockReportEmail(page3Summary?.reportDate || paymentDate);
-}
+    this.hasuraDataService.insertDailySalesReport(dailyReportPayload).subscribe({
+      next: (res) => {
+        console.log('Daily sales report inserted successfully:', res);
+      },
+      error: (err) => {
+        console.error('Error inserting daily sales report:', err);
+      }
+    });
+
+    /* ================= SEND EMAIL ================= */
+    this.sendReportEmail(pdf, page3Summary);
+    this.sendStockReportEmail(page3Summary?.reportDate || paymentDate);
+  }
 
 
-private generatePage3MailHtml(summary: any): string {
+  private generatePage3MailHtml(summary: any): string {
 
-  const platformTotal =
-    summary.platforms.swiggy +
-    summary.platforms.zomato +
-    summary.platforms.swiggyDineIn +
-    summary.platforms.dstrict;
+    const platformTotal =
+      summary.platforms.swiggy +
+      summary.platforms.zomato +
+      summary.platforms.swiggyDineIn +
+      summary.platforms.dstrict;
 
-  const grandTotal = summary.totalPaid + platformTotal;
+    const grandTotal = summary.totalPaid + platformTotal;
 
-  return `
+    return `
   <h3>SALE REPORT FOR ${summary.reportDate}</h3>
 
   <table border="1" cellpadding="8" cellspacing="0" width="100%">
@@ -2798,427 +3056,427 @@ private generatePage3MailHtml(summary: any): string {
 
   <h3>Grand Total: <b>${grandTotal.toFixed(2)}</b></h3>
   `;
-}
+  }
 
   successMessage = '';
-errorMessage = '';
-private sendReportEmail(pdf: jsPDF, summary: any): void {
-  // 🔄 Start spinner
-  this.showSpinner = true;
+  errorMessage = '';
+  private sendReportEmail(pdf: jsPDF, summary: any): void {
+    // 🔄 Start spinner
+    this.showSpinner = true;
 
-  // Reset messages
-  this.successMessage = '';
-  this.errorMessage = '';
+    // Reset messages
+    this.successMessage = '';
+    this.errorMessage = '';
 
-  // Generate HTML table mail body
-  const htmlMessage = this.generatePage3MailHtml(summary);
+    // Generate HTML table mail body
+    const htmlMessage = this.generatePage3MailHtml(summary);
 
-  this.mailService.sendPdfReport(
-    pdf,
-    'cafekubera2223@gmail.com',
-    `Cafe Kubera Consolidated Report - ${summary.reportDate}`,
-    htmlMessage
-  ).subscribe({
-    next: () => {
-      // ✅ Success
-      this.showSpinner = false;
-      this.successMessage = 'Reports sent successfully (Sales & Stocks)';
+    this.mailService.sendPdfReport(
+      pdf,
+      'cafekubera2223@gmail.com',
+      `Cafe Kubera Consolidated Report - ${summary.reportDate}`,
+      htmlMessage
+    ).subscribe({
+      next: () => {
+        // ✅ Success
+        this.showSpinner = false;
+        this.successMessage = 'Reports sent successfully (Sales & Stocks)';
 
-      // Auto hide after 4 sec
-      setTimeout(() => {
-        this.successMessage = '';
-      }, 4000);
-    },
+        // Auto hide after 4 sec
+        setTimeout(() => {
+          this.successMessage = '';
+        }, 4000);
+      },
 
-    error: (err) => {
-      // ❌ Error
-      console.error('Email Error:', err);
+      error: (err) => {
+        // ❌ Error
+        console.error('Email Error:', err);
 
-      this.showSpinner = false;
-      this.errorMessage = '❌ Failed to send report. Please try again';
+        this.showSpinner = false;
+        this.errorMessage = '❌ Failed to send report. Please try again';
 
-      // Auto hide after 4 sec
-      setTimeout(() => {
-        this.errorMessage = '';
-      }, 4000);
-    }
-  });
-}
+        // Auto hide after 4 sec
+        setTimeout(() => {
+          this.errorMessage = '';
+        }, 4000);
+      }
+    });
+  }
 
-/**
- * Automatically generates and sends the Daily Stock & Inventory Report
- * in a separate email to cafekubera2223@gmail.com
- */
-private sendStockReportEmail(reportDate: string): void {
-  const targetDate = (reportDate && reportDate.includes('-')) ? reportDate : this.stockService.getTodayDateString();
+  /**
+   * Automatically generates and sends the Daily Stock & Inventory Report
+   * in a separate email to cafekubera2223@gmail.com
+   */
+  private sendStockReportEmail(reportDate: string): void {
+    const targetDate = (reportDate && reportDate.includes('-')) ? reportDate : this.stockService.getTodayDateString();
 
-  forkJoin({
-    stocks: this.stockService.getStocks().pipe(catchError(() => of([]))),
-    logs: this.stockService.getDailyLogs(targetDate).pipe(catchError(() => of([]))),
-    entries: this.stockService.getStockEntries(100).pipe(catchError(() => of([])))
-  }).subscribe({
-    next: ({ stocks, logs, entries }) => {
-      if (!stocks || stocks.length === 0) {
-        console.warn('No stock items found to generate stock report email');
-        return;
+    forkJoin({
+      stocks: this.stockService.getStocks().pipe(catchError(() => of([]))),
+      logs: this.stockService.getDailyLogs(targetDate).pipe(catchError(() => of([]))),
+      entries: this.stockService.getStockEntries(100).pipe(catchError(() => of([])))
+    }).subscribe({
+      next: ({ stocks, logs, entries }) => {
+        if (!stocks || stocks.length === 0) {
+          console.warn('No stock items found to generate stock report email');
+          return;
+        }
+
+        // Filter entries that occurred on targetDate (in Asia/Kolkata timezone)
+        const todayEntries = (entries || []).filter((e: any) => {
+          if (!e || !e.created_at) return false;
+          try {
+            const d = new Date(e.created_at);
+            const entryDate = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+            return entryDate === targetDate || e.created_at.startsWith(targetDate);
+          } catch {
+            return e.created_at.startsWith(targetDate);
+          }
+        });
+
+        const stockPdf = this.generateStockPdfReport(stocks, logs, todayEntries, targetDate);
+        const htmlMessage = this.generateStockMailHtml(stocks, logs, todayEntries, targetDate);
+
+        const parts = targetDate.split('-');
+        let customFileName = 'ck_stocks.pdf';
+        if (parts.length === 3) {
+          customFileName = `ck_stocks_${parts[2]}-${parts[1]}-${parts[0]}.pdf`;
+        }
+
+        this.mailService.sendPdfReport(
+          stockPdf,
+          'cafekubera2223@gmail.com',
+          'Cafe Kubera Daily Stock Report',
+          htmlMessage,
+          customFileName
+        ).subscribe({
+          next: () => {
+            console.log('✅ Daily Stock Report email sent successfully');
+          },
+          error: (err) => {
+            console.error('❌ Failed to send Daily Stock Report email:', err);
+          }
+        });
+      },
+      error: (err) => {
+        console.error('Error fetching stock data for report email:', err);
+      }
+    });
+  }
+
+  /**
+   * Builds the professional PDF attachment for daily stock audit including staff additions
+   */
+  private generateStockPdfReport(stocks: any[], logs: any[], todayEntries: any[], reportDate: string): jsPDF {
+    const pdf = new jsPDF('l', 'mm', 'a4');
+    const now = new Date();
+    const headerDateTime = now.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    });
+
+    const totalItems = stocks.length;
+    const totalCounter = stocks.reduce((acc, s) => acc + (s.counter_stock || 0), 0);
+    const totalWarehouse = stocks.reduce((acc, s) => acc + (s.warehouse_stock || 0), 0);
+    const totalStock = totalCounter + totalWarehouse;
+    const totalSold = logs.reduce((acc, l) => acc + (l.sold_quantity || 0), 0);
+    const totalRefilled = logs.reduce((acc, l) => acc + (l.transferred_in || 0), 0);
+    const lowCount = stocks.filter((s) => (s.counter_stock <= s.reorder_level * 0.2) || (s.warehouse_stock <= s.reorder_level)).length;
+
+    // ================= PAGE 1: DAILY INVENTORY & STOCK AUDIT =================
+    pdf.setFontSize(16);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(30, 30, 30);
+    pdf.text('CAFE KUBERA - DAILY INVENTORY & STOCK AUDIT REPORT', 14, 14);
+
+    // Subtitle / Date
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 100, 100);
+    pdf.text(`Report Date: ${reportDate}  |  Generated on: ${headerDateTime}  |  Staff Stock Entries: ${todayEntries.length}`, 14, 20);
+
+    // Kubera Gold accent line
+    pdf.setDrawColor(205, 164, 94);
+    pdf.setLineWidth(0.8);
+    pdf.line(14, 23, 283, 23);
+
+    // Summary Metrics Banner Table
+    autoTable(pdf, {
+      startY: 26,
+      theme: 'grid',
+      head: [['Tracked Items', 'Live Fridge Stock', 'Warehouse Reserve', 'Total Combined Stock', 'Refilled Today', 'Sold / Consumed', 'Low Stock Alerts']],
+      body: [[
+        `${totalItems}`,
+        `${totalCounter}`,
+        `${totalWarehouse}`,
+        `${totalStock}`,
+        `+${totalRefilled}`,
+        `-${totalSold}`,
+        `${lowCount}`
+      ]],
+      headStyles: {
+        fillColor: [35, 39, 47],
+        textColor: [205, 164, 94],
+        fontSize: 9,
+        fontStyle: 'bold',
+        halign: 'center'
+      },
+      bodyStyles: {
+        fillColor: [248, 249, 250],
+        textColor: [30, 30, 30],
+        fontSize: 10,
+        fontStyle: 'bold',
+        halign: 'center'
+      },
+      styles: { cellPadding: 2.5 }
+    });
+
+    const lastTableY = (pdf as any).lastAutoTable?.finalY || 45;
+
+    const tableRows = stocks.map((s, index) => {
+      const log = logs.find(
+        (l) => l.item_name && l.item_name.toLowerCase().trim() === s.item_name.toLowerCase().trim()
+      );
+
+      const opening = log ? log.opening_stock : s.counter_stock;
+      const refilled = log ? log.transferred_in : 0;
+      const sold = log ? log.sold_quantity : 0;
+      const fridge = s.counter_stock || 0;
+      const warehouse = s.warehouse_stock || 0;
+      const total = fridge + warehouse;
+
+      // Identify which staff member added/refilled this item today
+      const itemEntries = todayEntries.filter(
+        (e) => e.item_name && e.item_name.toLowerCase().trim() === s.item_name.toLowerCase().trim()
+      );
+      const staffNames = Array.from(new Set(itemEntries.map((e) => (e.added_by || 'Staff').trim())));
+      const addedBy = staffNames.length > 0 ? staffNames.join(', ') : '—';
+
+      let status = 'OK';
+      if (fridge <= (s.reorder_level * 0.2)) {
+        status = 'CRITICAL';
+      } else if (fridge <= s.reorder_level || warehouse <= s.reorder_level) {
+        status = 'LOW';
       }
 
-      // Filter entries that occurred on targetDate (in Asia/Kolkata timezone)
-      const todayEntries = (entries || []).filter((e: any) => {
-        if (!e || !e.created_at) return false;
+      return [
+        (index + 1).toString(),
+        s.item_name,
+        s.unit || 'pcs',
+        opening.toString(),
+        refilled > 0 ? `+${refilled}` : '0',
+        sold > 0 ? `-${sold}` : '0',
+        fridge.toString(),
+        warehouse.toString(),
+        total.toString(),
+        addedBy,
+        status
+      ];
+    });
+
+    autoTable(pdf, {
+      startY: lastTableY + 6,
+      theme: 'striped',
+      head: [['#', 'Item Name', 'Unit', 'Opening', 'Refilled (+)', 'Sold (-)', 'Live Fridge', 'Warehouse', 'Total', 'Added By (Staff)', 'Status']],
+      body: tableRows,
+      headStyles: {
+        fillColor: [26, 24, 20],
+        textColor: [205, 164, 94],
+        fontSize: 8.5,
+        fontStyle: 'bold'
+      },
+      alternateRowStyles: {
+        fillColor: [250, 250, 250]
+      },
+      styles: {
+        fontSize: 8,
+        cellPadding: 2,
+        textColor: [40, 40, 40]
+      },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 10 },
+        1: { halign: 'left', cellWidth: 46 },
+        2: { halign: 'center', cellWidth: 16 },
+        3: { halign: 'center', cellWidth: 20 },
+        4: { halign: 'center', cellWidth: 20 },
+        5: { halign: 'center', cellWidth: 20 },
+        6: { halign: 'center', cellWidth: 24, fontStyle: 'bold' },
+        7: { halign: 'center', cellWidth: 24 },
+        8: { halign: 'center', cellWidth: 22, fontStyle: 'bold' },
+        9: { halign: 'left', cellWidth: 38 },
+        10: { halign: 'center', cellWidth: 22, fontStyle: 'bold' }
+      },
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 10) {
+          const val = data.cell.raw;
+          if (val === 'CRITICAL') {
+            data.cell.styles.textColor = [220, 53, 69];
+          } else if (val === 'LOW') {
+            data.cell.styles.textColor = [255, 153, 0];
+          } else {
+            data.cell.styles.textColor = [40, 167, 69];
+          }
+        }
+      }
+    });
+
+    // ================= PAGE 2: TODAY'S STAFF ACTIVITY AUDIT TRAIL =================
+    pdf.addPage();
+
+    pdf.setFontSize(16);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setTextColor(30, 30, 30);
+    pdf.text("CAFE KUBERA - TODAY'S STAFF STOCK ENTRIES & AUDIT LOG", 14, 14);
+
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setTextColor(100, 100, 100);
+    pdf.text(`Audit Date: ${reportDate}  |  Staff Activity Log (${todayEntries.length} Operations Recorded)`, 14, 20);
+
+    pdf.setDrawColor(205, 164, 94);
+    pdf.setLineWidth(0.8);
+    pdf.line(14, 23, 283, 23);
+
+    // Aggregate by staff
+    const staffMap: Record<string, { totalQty: number, count: number, counterQty: number, warehouseQty: number, items: Set<string> }> = {};
+    todayEntries.forEach((e) => {
+      const staff = (e.added_by || 'Staff').trim();
+      if (!staffMap[staff]) {
+        staffMap[staff] = { totalQty: 0, count: 0, counterQty: 0, warehouseQty: 0, items: new Set<string>() };
+      }
+      const qty = parseFloat(e.quantity) || 0;
+      staffMap[staff].totalQty += qty;
+      staffMap[staff].count += 1;
+      if (e.stock_type === 'COUNTER') {
+        staffMap[staff].counterQty += qty;
+      } else {
+        staffMap[staff].warehouseQty += qty;
+      }
+      if (e.item_name) staffMap[staff].items.add(e.item_name);
+    });
+
+    const staffSummaryRows = Object.keys(staffMap).map((staff, idx) => {
+      const s = staffMap[staff];
+      return [
+        (idx + 1).toString(),
+        staff,
+        s.count.toString(),
+        `+${s.counterQty}`,
+        `+${s.warehouseQty}`,
+        `+${s.totalQty}`,
+        Array.from(s.items).join(', ')
+      ];
+    });
+
+    autoTable(pdf, {
+      startY: 26,
+      theme: 'grid',
+      head: [['#', 'Staff Member', 'Entries Logged', 'Fridge Refills (+)', 'Warehouse Restocks (+)', 'Total Units Handled', 'Items Tracked']],
+      body: staffSummaryRows.length > 0 ? staffSummaryRows : [['—', 'No staff stock operations logged today', '0', '0', '0', '0', '—']],
+      headStyles: {
+        fillColor: [35, 39, 47],
+        textColor: [205, 164, 94],
+        fontSize: 8.5,
+        fontStyle: 'bold'
+      },
+      styles: { fontSize: 8, cellPadding: 2.5 }
+    });
+
+    const staffTableY = (pdf as any).lastAutoTable?.finalY || 45;
+
+    const entryRows = todayEntries.map((e, index) => {
+      let timeStr = '—';
+      if (e.created_at) {
         try {
           const d = new Date(e.created_at);
-          const entryDate = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-          return entryDate === targetDate || e.created_at.startsWith(targetDate);
+          timeStr = d.toLocaleTimeString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true
+          });
         } catch {
-          return e.created_at.startsWith(targetDate);
-        }
-      });
-
-      const stockPdf = this.generateStockPdfReport(stocks, logs, todayEntries, targetDate);
-      const htmlMessage = this.generateStockMailHtml(stocks, logs, todayEntries, targetDate);
-
-      const parts = targetDate.split('-');
-      let customFileName = 'ck_stocks.pdf';
-      if (parts.length === 3) {
-        customFileName = `ck_stocks_${parts[2]}-${parts[1]}-${parts[0]}.pdf`;
-      }
-
-      this.mailService.sendPdfReport(
-        stockPdf,
-        'cafekubera2223@gmail.com',
-        'Cafe Kubera Daily Stock Report',
-        htmlMessage,
-        customFileName
-      ).subscribe({
-        next: () => {
-          console.log('✅ Daily Stock Report email sent successfully');
-        },
-        error: (err) => {
-          console.error('❌ Failed to send Daily Stock Report email:', err);
-        }
-      });
-    },
-    error: (err) => {
-      console.error('Error fetching stock data for report email:', err);
-    }
-  });
-}
-
-/**
- * Builds the professional PDF attachment for daily stock audit including staff additions
- */
-private generateStockPdfReport(stocks: any[], logs: any[], todayEntries: any[], reportDate: string): jsPDF {
-  const pdf = new jsPDF('l', 'mm', 'a4');
-  const now = new Date();
-  const headerDateTime = now.toLocaleString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true
-  });
-
-  const totalItems = stocks.length;
-  const totalCounter = stocks.reduce((acc, s) => acc + (s.counter_stock || 0), 0);
-  const totalWarehouse = stocks.reduce((acc, s) => acc + (s.warehouse_stock || 0), 0);
-  const totalStock = totalCounter + totalWarehouse;
-  const totalSold = logs.reduce((acc, l) => acc + (l.sold_quantity || 0), 0);
-  const totalRefilled = logs.reduce((acc, l) => acc + (l.transferred_in || 0), 0);
-  const lowCount = stocks.filter((s) => (s.counter_stock <= s.reorder_level * 0.2) || (s.warehouse_stock <= s.reorder_level)).length;
-
-  // ================= PAGE 1: DAILY INVENTORY & STOCK AUDIT =================
-  pdf.setFontSize(16);
-  pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(30, 30, 30);
-  pdf.text('CAFE KUBERA - DAILY INVENTORY & STOCK AUDIT REPORT', 14, 14);
-
-  // Subtitle / Date
-  pdf.setFontSize(10);
-  pdf.setFont('helvetica', 'normal');
-  pdf.setTextColor(100, 100, 100);
-  pdf.text(`Report Date: ${reportDate}  |  Generated on: ${headerDateTime}  |  Staff Stock Entries: ${todayEntries.length}`, 14, 20);
-
-  // Kubera Gold accent line
-  pdf.setDrawColor(205, 164, 94);
-  pdf.setLineWidth(0.8);
-  pdf.line(14, 23, 283, 23);
-
-  // Summary Metrics Banner Table
-  autoTable(pdf, {
-    startY: 26,
-    theme: 'grid',
-    head: [['Tracked Items', 'Live Fridge Stock', 'Warehouse Reserve', 'Total Combined Stock', 'Refilled Today', 'Sold / Consumed', 'Low Stock Alerts']],
-    body: [[
-      `${totalItems}`,
-      `${totalCounter}`,
-      `${totalWarehouse}`,
-      `${totalStock}`,
-      `+${totalRefilled}`,
-      `-${totalSold}`,
-      `${lowCount}`
-    ]],
-    headStyles: {
-      fillColor: [35, 39, 47],
-      textColor: [205, 164, 94],
-      fontSize: 9,
-      fontStyle: 'bold',
-      halign: 'center'
-    },
-    bodyStyles: {
-      fillColor: [248, 249, 250],
-      textColor: [30, 30, 30],
-      fontSize: 10,
-      fontStyle: 'bold',
-      halign: 'center'
-    },
-    styles: { cellPadding: 2.5 }
-  });
-
-  const lastTableY = (pdf as any).lastAutoTable?.finalY || 45;
-
-  const tableRows = stocks.map((s, index) => {
-    const log = logs.find(
-      (l) => l.item_name && l.item_name.toLowerCase().trim() === s.item_name.toLowerCase().trim()
-    );
-
-    const opening = log ? log.opening_stock : s.counter_stock;
-    const refilled = log ? log.transferred_in : 0;
-    const sold = log ? log.sold_quantity : 0;
-    const fridge = s.counter_stock || 0;
-    const warehouse = s.warehouse_stock || 0;
-    const total = fridge + warehouse;
-
-    // Identify which staff member added/refilled this item today
-    const itemEntries = todayEntries.filter(
-      (e) => e.item_name && e.item_name.toLowerCase().trim() === s.item_name.toLowerCase().trim()
-    );
-    const staffNames = Array.from(new Set(itemEntries.map((e) => (e.added_by || 'Staff').trim())));
-    const addedBy = staffNames.length > 0 ? staffNames.join(', ') : '—';
-
-    let status = 'OK';
-    if (fridge <= (s.reorder_level * 0.2)) {
-      status = 'CRITICAL';
-    } else if (fridge <= s.reorder_level || warehouse <= s.reorder_level) {
-      status = 'LOW';
-    }
-
-    return [
-      (index + 1).toString(),
-      s.item_name,
-      s.unit || 'pcs',
-      opening.toString(),
-      refilled > 0 ? `+${refilled}` : '0',
-      sold > 0 ? `-${sold}` : '0',
-      fridge.toString(),
-      warehouse.toString(),
-      total.toString(),
-      addedBy,
-      status
-    ];
-  });
-
-  autoTable(pdf, {
-    startY: lastTableY + 6,
-    theme: 'striped',
-    head: [['#', 'Item Name', 'Unit', 'Opening', 'Refilled (+)', 'Sold (-)', 'Live Fridge', 'Warehouse', 'Total', 'Added By (Staff)', 'Status']],
-    body: tableRows,
-    headStyles: {
-      fillColor: [26, 24, 20],
-      textColor: [205, 164, 94],
-      fontSize: 8.5,
-      fontStyle: 'bold'
-    },
-    alternateRowStyles: {
-      fillColor: [250, 250, 250]
-    },
-    styles: {
-      fontSize: 8,
-      cellPadding: 2,
-      textColor: [40, 40, 40]
-    },
-    columnStyles: {
-      0: { halign: 'center', cellWidth: 10 },
-      1: { halign: 'left', cellWidth: 46 },
-      2: { halign: 'center', cellWidth: 16 },
-      3: { halign: 'center', cellWidth: 20 },
-      4: { halign: 'center', cellWidth: 20 },
-      5: { halign: 'center', cellWidth: 20 },
-      6: { halign: 'center', cellWidth: 24, fontStyle: 'bold' },
-      7: { halign: 'center', cellWidth: 24 },
-      8: { halign: 'center', cellWidth: 22, fontStyle: 'bold' },
-      9: { halign: 'left', cellWidth: 38 },
-      10: { halign: 'center', cellWidth: 22, fontStyle: 'bold' }
-    },
-    didParseCell: (data) => {
-      if (data.section === 'body' && data.column.index === 10) {
-        const val = data.cell.raw;
-        if (val === 'CRITICAL') {
-          data.cell.styles.textColor = [220, 53, 69];
-        } else if (val === 'LOW') {
-          data.cell.styles.textColor = [255, 153, 0];
-        } else {
-          data.cell.styles.textColor = [40, 167, 69];
+          timeStr = e.created_at;
         }
       }
-    }
-  });
 
-  // ================= PAGE 2: TODAY'S STAFF ACTIVITY AUDIT TRAIL =================
-  pdf.addPage();
+      const destination = e.stock_type === 'COUNTER' ? 'Fridge / Counter' : 'Warehouse Bulk';
+      const staff = e.added_by || 'Staff';
+      const notes = e.notes || '—';
 
-  pdf.setFontSize(16);
-  pdf.setFont('helvetica', 'bold');
-  pdf.setTextColor(30, 30, 30);
-  pdf.text("CAFE KUBERA - TODAY'S STAFF STOCK ENTRIES & AUDIT LOG", 14, 14);
+      return [
+        (index + 1).toString(),
+        timeStr,
+        e.item_name || '—',
+        destination,
+        `+${e.quantity || 0}`,
+        staff,
+        notes
+      ];
+    });
 
-  pdf.setFontSize(10);
-  pdf.setFont('helvetica', 'normal');
-  pdf.setTextColor(100, 100, 100);
-  pdf.text(`Audit Date: ${reportDate}  |  Staff Activity Log (${todayEntries.length} Operations Recorded)`, 14, 20);
-
-  pdf.setDrawColor(205, 164, 94);
-  pdf.setLineWidth(0.8);
-  pdf.line(14, 23, 283, 23);
-
-  // Aggregate by staff
-  const staffMap: Record<string, { totalQty: number, count: number, counterQty: number, warehouseQty: number, items: Set<string> }> = {};
-  todayEntries.forEach((e) => {
-    const staff = (e.added_by || 'Staff').trim();
-    if (!staffMap[staff]) {
-      staffMap[staff] = { totalQty: 0, count: 0, counterQty: 0, warehouseQty: 0, items: new Set<string>() };
-    }
-    const qty = parseFloat(e.quantity) || 0;
-    staffMap[staff].totalQty += qty;
-    staffMap[staff].count += 1;
-    if (e.stock_type === 'COUNTER') {
-      staffMap[staff].counterQty += qty;
-    } else {
-      staffMap[staff].warehouseQty += qty;
-    }
-    if (e.item_name) staffMap[staff].items.add(e.item_name);
-  });
-
-  const staffSummaryRows = Object.keys(staffMap).map((staff, idx) => {
-    const s = staffMap[staff];
-    return [
-      (idx + 1).toString(),
-      staff,
-      s.count.toString(),
-      `+${s.counterQty}`,
-      `+${s.warehouseQty}`,
-      `+${s.totalQty}`,
-      Array.from(s.items).join(', ')
-    ];
-  });
-
-  autoTable(pdf, {
-    startY: 26,
-    theme: 'grid',
-    head: [['#', 'Staff Member', 'Entries Logged', 'Fridge Refills (+)', 'Warehouse Restocks (+)', 'Total Units Handled', 'Items Tracked']],
-    body: staffSummaryRows.length > 0 ? staffSummaryRows : [['—', 'No staff stock operations logged today', '0', '0', '0', '0', '—']],
-    headStyles: {
-      fillColor: [35, 39, 47],
-      textColor: [205, 164, 94],
-      fontSize: 8.5,
-      fontStyle: 'bold'
-    },
-    styles: { fontSize: 8, cellPadding: 2.5 }
-  });
-
-  const staffTableY = (pdf as any).lastAutoTable?.finalY || 45;
-
-  const entryRows = todayEntries.map((e, index) => {
-    let timeStr = '—';
-    if (e.created_at) {
-      try {
-        const d = new Date(e.created_at);
-        timeStr = d.toLocaleTimeString('en-IN', {
-          timeZone: 'Asia/Kolkata',
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: true
-        });
-      } catch {
-        timeStr = e.created_at;
+    autoTable(pdf, {
+      startY: staffTableY + 8,
+      theme: 'striped',
+      head: [['#', 'Time (IST)', 'Item Name', 'Destination', 'Quantity', 'Added By (Staff)', 'Notes / Reference']],
+      body: entryRows.length > 0 ? entryRows : [['—', '—', 'No stock entries recorded for today', '—', '—', '—', '—']],
+      headStyles: {
+        fillColor: [26, 24, 20],
+        textColor: [205, 164, 94],
+        fontSize: 8.5,
+        fontStyle: 'bold'
+      },
+      styles: { fontSize: 8, cellPadding: 2 },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 12 },
+        1: { halign: 'center', cellWidth: 28 },
+        2: { halign: 'left', cellWidth: 55 },
+        3: { halign: 'center', cellWidth: 35 },
+        4: { halign: 'center', cellWidth: 25, fontStyle: 'bold' },
+        5: { halign: 'left', cellWidth: 40, fontStyle: 'bold' },
+        6: { halign: 'left', cellWidth: 65 }
       }
-    }
+    });
 
-    const destination = e.stock_type === 'COUNTER' ? 'Fridge / Counter' : 'Warehouse Bulk';
-    const staff = e.added_by || 'Staff';
-    const notes = e.notes || '—';
+    return pdf;
+  }
 
-    return [
-      (index + 1).toString(),
-      timeStr,
-      e.item_name || '—',
-      destination,
-      `+${e.quantity || 0}`,
-      staff,
-      notes
-    ];
-  });
+  /**
+   * Builds HTML table email body for the stock report email including staff audit data
+   */
+  private generateStockMailHtml(stocks: any[], logs: any[], todayEntries: any[], reportDate: string): string {
+    const totalItems = stocks.length;
+    const totalCounter = stocks.reduce((acc, s) => acc + (s.counter_stock || 0), 0);
+    const totalWarehouse = stocks.reduce((acc, s) => acc + (s.warehouse_stock || 0), 0);
+    const totalStock = totalCounter + totalWarehouse;
+    const totalSold = logs.reduce((acc, l) => acc + (l.sold_quantity || 0), 0);
+    const totalRefilled = logs.reduce((acc, l) => acc + (l.transferred_in || 0), 0);
+    const lowCount = stocks.filter((s) => (s.counter_stock <= s.reorder_level * 0.2) || (s.warehouse_stock <= s.reorder_level)).length;
 
-  autoTable(pdf, {
-    startY: staffTableY + 8,
-    theme: 'striped',
-    head: [['#', 'Time (IST)', 'Item Name', 'Destination', 'Quantity', 'Added By (Staff)', 'Notes / Reference']],
-    body: entryRows.length > 0 ? entryRows : [['—', '—', 'No stock entries recorded for today', '—', '—', '—', '—']],
-    headStyles: {
-      fillColor: [26, 24, 20],
-      textColor: [205, 164, 94],
-      fontSize: 8.5,
-      fontStyle: 'bold'
-    },
-    styles: { fontSize: 8, cellPadding: 2 },
-    columnStyles: {
-      0: { halign: 'center', cellWidth: 12 },
-      1: { halign: 'center', cellWidth: 28 },
-      2: { halign: 'left', cellWidth: 55 },
-      3: { halign: 'center', cellWidth: 35 },
-      4: { halign: 'center', cellWidth: 25, fontStyle: 'bold' },
-      5: { halign: 'left', cellWidth: 40, fontStyle: 'bold' },
-      6: { halign: 'left', cellWidth: 65 }
-    }
-  });
+    // Staff summary map
+    const staffMap: Record<string, { totalQty: number, count: number, counterQty: number, warehouseQty: number, items: Set<string> }> = {};
+    todayEntries.forEach((e) => {
+      const staff = (e.added_by || 'Staff').trim();
+      if (!staffMap[staff]) {
+        staffMap[staff] = { totalQty: 0, count: 0, counterQty: 0, warehouseQty: 0, items: new Set<string>() };
+      }
+      const qty = parseFloat(e.quantity) || 0;
+      staffMap[staff].totalQty += qty;
+      staffMap[staff].count += 1;
+      if (e.stock_type === 'COUNTER') {
+        staffMap[staff].counterQty += qty;
+      } else {
+        staffMap[staff].warehouseQty += qty;
+      }
+      if (e.item_name) staffMap[staff].items.add(e.item_name);
+    });
 
-  return pdf;
-}
-
-/**
- * Builds HTML table email body for the stock report email including staff audit data
- */
-private generateStockMailHtml(stocks: any[], logs: any[], todayEntries: any[], reportDate: string): string {
-  const totalItems = stocks.length;
-  const totalCounter = stocks.reduce((acc, s) => acc + (s.counter_stock || 0), 0);
-  const totalWarehouse = stocks.reduce((acc, s) => acc + (s.warehouse_stock || 0), 0);
-  const totalStock = totalCounter + totalWarehouse;
-  const totalSold = logs.reduce((acc, l) => acc + (l.sold_quantity || 0), 0);
-  const totalRefilled = logs.reduce((acc, l) => acc + (l.transferred_in || 0), 0);
-  const lowCount = stocks.filter((s) => (s.counter_stock <= s.reorder_level * 0.2) || (s.warehouse_stock <= s.reorder_level)).length;
-
-  // Staff summary map
-  const staffMap: Record<string, { totalQty: number, count: number, counterQty: number, warehouseQty: number, items: Set<string> }> = {};
-  todayEntries.forEach((e) => {
-    const staff = (e.added_by || 'Staff').trim();
-    if (!staffMap[staff]) {
-      staffMap[staff] = { totalQty: 0, count: 0, counterQty: 0, warehouseQty: 0, items: new Set<string>() };
-    }
-    const qty = parseFloat(e.quantity) || 0;
-    staffMap[staff].totalQty += qty;
-    staffMap[staff].count += 1;
-    if (e.stock_type === 'COUNTER') {
-      staffMap[staff].counterQty += qty;
-    } else {
-      staffMap[staff].warehouseQty += qty;
-    }
-    if (e.item_name) staffMap[staff].items.add(e.item_name);
-  });
-
-  const staffSummaryHtml = Object.keys(staffMap).length > 0
-    ? Object.keys(staffMap).map((staff, idx) => {
+    const staffSummaryHtml = Object.keys(staffMap).length > 0
+      ? Object.keys(staffMap).map((staff, idx) => {
         const s = staffMap[staff];
         return `
           <tr style="border-bottom: 1px solid #e0e0e0; ${idx % 2 === 1 ? 'background-color: #f9f9f9;' : ''}">
@@ -3231,38 +3489,38 @@ private generateStockMailHtml(stocks: any[], logs: any[], todayEntries: any[], r
           </tr>
         `;
       }).join('')
-    : `<tr><td colspan="6" style="padding: 8px; text-align: center; color: #888;">No staff stock operations logged today.</td></tr>`;
+      : `<tr><td colspan="6" style="padding: 8px; text-align: center; color: #888;">No staff stock operations logged today.</td></tr>`;
 
-  // Item Breakdown rows
-  const rowsHtml = stocks.map((s, idx) => {
-    const log = logs.find(
-      (l) => l.item_name && l.item_name.toLowerCase().trim() === s.item_name.toLowerCase().trim()
-    );
-    const opening = log ? log.opening_stock : s.counter_stock;
-    const refilled = log ? log.transferred_in : 0;
-    const sold = log ? log.sold_quantity : 0;
-    const fridge = s.counter_stock || 0;
-    const warehouse = s.warehouse_stock || 0;
-    const total = fridge + warehouse;
+    // Item Breakdown rows
+    const rowsHtml = stocks.map((s, idx) => {
+      const log = logs.find(
+        (l) => l.item_name && l.item_name.toLowerCase().trim() === s.item_name.toLowerCase().trim()
+      );
+      const opening = log ? log.opening_stock : s.counter_stock;
+      const refilled = log ? log.transferred_in : 0;
+      const sold = log ? log.sold_quantity : 0;
+      const fridge = s.counter_stock || 0;
+      const warehouse = s.warehouse_stock || 0;
+      const total = fridge + warehouse;
 
-    // Identify which staff member added/refilled this item today
-    const itemEntries = todayEntries.filter(
-      (e) => e.item_name && e.item_name.toLowerCase().trim() === s.item_name.toLowerCase().trim()
-    );
-    const staffNames = Array.from(new Set(itemEntries.map((e) => (e.added_by || 'Staff').trim())));
-    const addedBy = staffNames.length > 0 ? staffNames.join(', ') : '—';
+      // Identify which staff member added/refilled this item today
+      const itemEntries = todayEntries.filter(
+        (e) => e.item_name && e.item_name.toLowerCase().trim() === s.item_name.toLowerCase().trim()
+      );
+      const staffNames = Array.from(new Set(itemEntries.map((e) => (e.added_by || 'Staff').trim())));
+      const addedBy = staffNames.length > 0 ? staffNames.join(', ') : '—';
 
-    let status = 'OK';
-    let statusColor = '#28a745';
-    if (fridge <= (s.reorder_level * 0.2)) {
-      status = 'CRITICAL';
-      statusColor = '#dc3545';
-    } else if (fridge <= s.reorder_level || warehouse <= s.reorder_level) {
-      status = 'LOW';
-      statusColor = '#ff9900';
-    }
+      let status = 'OK';
+      let statusColor = '#28a745';
+      if (fridge <= (s.reorder_level * 0.2)) {
+        status = 'CRITICAL';
+        statusColor = '#dc3545';
+      } else if (fridge <= s.reorder_level || warehouse <= s.reorder_level) {
+        status = 'LOW';
+        statusColor = '#ff9900';
+      }
 
-    return `
+      return `
       <tr style="border-bottom: 1px solid #e0e0e0; ${idx % 2 === 1 ? 'background-color: #f9f9f9;' : ''}">
         <td style="padding: 6px; text-align: center;">${idx + 1}</td>
         <td style="padding: 6px; text-align: left; font-weight: 500;">${s.item_name}</td>
@@ -3277,11 +3535,11 @@ private generateStockMailHtml(stocks: any[], logs: any[], todayEntries: any[], r
         <td style="padding: 6px; text-align: center; font-weight: bold; color: ${statusColor};">${status}</td>
       </tr>
     `;
-  }).join('');
+    }).join('');
 
-  // Chronological activity log rows
-  const entriesLogHtml = todayEntries.length > 0
-    ? todayEntries.map((e, idx) => {
+    // Chronological activity log rows
+    const entriesLogHtml = todayEntries.length > 0
+      ? todayEntries.map((e, idx) => {
         let timeStr = '—';
         if (e.created_at) {
           try {
@@ -3309,9 +3567,9 @@ private generateStockMailHtml(stocks: any[], logs: any[], todayEntries: any[], r
           </tr>
         `;
       }).join('')
-    : `<tr><td colspan="7" style="padding: 8px; text-align: center; color: #888;">No stock entries recorded for today.</td></tr>`;
+      : `<tr><td colspan="7" style="padding: 8px; text-align: center; color: #888;">No stock entries recorded for today.</td></tr>`;
 
-  return `
+    return `
     <div style="font-family: Arial, sans-serif; color: #222; max-width: 860px; line-height: 1.4;">
       <h2 style="color: #cda45e; margin: 0 0 4px 0;">CAFE KUBERA - DAILY STOCK & INVENTORY REPORT</h2>
       <p style="margin: 0 0 16px 0; color: #666; font-size: 13px;">Date: <b>${reportDate}</b> | Operational Stock & Staff Audit Summary</p>
@@ -3393,7 +3651,7 @@ private generateStockMailHtml(stocks: any[], logs: any[], todayEntries: any[], r
       </p>
     </div>
   `;
-}
+  }
 
 
 }

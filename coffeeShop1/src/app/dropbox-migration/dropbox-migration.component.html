@@ -120,6 +120,17 @@
           {{ isMigrating ? ('Migrating ' + migrationCurrentIndex + '/' + migrationTotalCount + '...') : ('Dump to Database (' + pendingCount + ')') }}
         </button>
 
+        <button
+          class="btn-action btn-sync-other"
+          (click)="openSyncOtherDatabasesModal()"
+          [disabled]="isScanning || isMigrating"
+          title="Push orders to Dashboard DB (alive-bedbug-11) and Stocks DB (tolerant-mule-47) via Upstash QStash"
+        >
+          <i class="bi bi-arrow-repeat me-1" *ngIf="!isCheckingOtherDbs && !isPushingToQStash"></i>
+          <span class="spinner-border spinner-border-sm me-1" *ngIf="isCheckingOtherDbs || isPushingToQStash"></span>
+          Sync to Dashboard & Stocks DBs
+        </button>
+
         <label class="archive-checkbox ms-2">
           <input type="checkbox" [(ngModel)]="archiveFilesAfterSync" [disabled]="isMigrating" />
           <span>Move synced files to <code>/orders/migrated_.../</code></span>
@@ -307,6 +318,218 @@
         <span class="log-time">[{{ log.time }}]</span>
         <span class="log-text">{{ log.text }}</span>
       </div>
+    </div>
+  </div>
+
+  <!-- Smart QStash Databases Sync Modal -->
+  <div class="sync-modal-backdrop" *ngIf="isSyncModalOpen" (click)="closeSyncDatabasesModal()">
+    <div class="sync-modal-dialog" (click)="$event.stopPropagation()">
+      
+      <!-- Modal Header -->
+      <div class="sync-modal-header">
+        <div class="d-flex align-items-center gap-3">
+          <div class="sync-icon-box">
+            <i class="bi bi-arrow-repeat"></i>
+          </div>
+          <div>
+            <h4 class="sync-title mb-0">Sync to Dashboard & Stocks DBs</h4>
+            <span class="sync-subtitle">Pushes missing orders via Upstash QStash &bull; Auto-deduplicates against Dashboard DB</span>
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <div class="sync-date-picker-wrap">
+            <label class="sync-date-label"><i class="bi bi-calendar3 me-1"></i>Date:</label>
+            <input 
+              type="date" 
+              [(ngModel)]="syncSelectedDate" 
+              (change)="onSyncDateChange()" 
+              [disabled]="isCheckingOtherDbs || isPushingToQStash" 
+              class="sync-date-input" />
+          </div>
+          <button 
+            type="button" 
+            class="btn-icon-refresh-sync" 
+            (click)="loadSyncOrders()" 
+            [disabled]="isCheckingOtherDbs || isPushingToQStash" 
+            title="Refresh order comparison">
+            <i class="bi bi-arrow-clockwise" [class.spin]="isCheckingOtherDbs"></i>
+          </button>
+          <button type="button" class="btn-close-modal" (click)="closeSyncDatabasesModal()" [disabled]="isPushingToQStash" title="Close dialog">✕</button>
+        </div>
+      </div>
+
+      <!-- Quick Summary Ribbon -->
+      <div class="sync-summary-ribbon">
+        <div class="ribbon-card total">
+          <span class="ribbon-label">Total Orders</span>
+          <span class="ribbon-val">{{syncOrderItems.length}}</span>
+        </div>
+        <div class="ribbon-card already">
+          <span class="ribbon-label">Already in Other DB</span>
+          <span class="ribbon-val text-success">{{alreadySyncedOrdersCount}}</span>
+        </div>
+        <div class="ribbon-card missing">
+          <span class="ribbon-label">Missing / To Sync</span>
+          <span class="ribbon-val text-warning">{{missingSyncOrdersCount}}</span>
+        </div>
+        <div class="ribbon-card selected">
+          <span class="ribbon-label">Selected to Push</span>
+          <span class="ribbon-val text-gold">{{selectedSyncOrdersCount}}</span>
+        </div>
+      </div>
+
+      <!-- Status Message Banner -->
+      <div class="sync-status-banner" [class.checking]="isCheckingOtherDbs" [class.syncing]="isPushingToQStash">
+        <div class="spinner-border spinner-border-sm text-gold me-2" *ngIf="isCheckingOtherDbs || isPushingToQStash"></div>
+        <span>{{syncStatusMessage}}</span>
+      </div>
+
+      <!-- Progress Bar (shown when pushing) -->
+      <div class="sync-progress-wrap" *ngIf="isPushingToQStash || syncProgressPercentage > 0">
+        <div class="sync-progress-bar" [style.width.%]="syncProgressPercentage"></div>
+      </div>
+
+      <!-- Filter Controls & Actions Bar -->
+      <div class="sync-controls-bar">
+        <div class="sync-tab-group">
+          <button 
+            type="button" 
+            class="sync-tab-btn" 
+            [class.active]="syncFilterTab === 'missing'"
+            (click)="syncFilterTab = 'missing'">
+            <span>Missing</span>
+            <span class="tab-badge alert">{{missingSyncOrdersCount}}</span>
+          </button>
+          <button 
+            type="button" 
+            class="sync-tab-btn" 
+            [class.active]="syncFilterTab === 'all'"
+            (click)="syncFilterTab = 'all'">
+            <span>All Orders</span>
+            <span class="tab-badge">{{syncOrderItems.length}}</span>
+          </button>
+          <button 
+            type="button" 
+            class="sync-tab-btn" 
+            [class.active]="syncFilterTab === 'already_synced'"
+            (click)="syncFilterTab = 'already_synced'">
+            <span>Already Synced</span>
+            <span class="tab-badge success">{{alreadySyncedOrdersCount}}</span>
+          </button>
+        </div>
+
+        <div class="sync-actions-row">
+          <button type="button" class="btn-micro" (click)="toggleSelectAllSyncOrders(true)" [disabled]="isPushingToQStash">
+            Select Missing Only
+          </button>
+          <button type="button" class="btn-micro" (click)="toggleSelectAllSyncOrders(false)" [disabled]="isPushingToQStash">
+            Toggle All
+          </button>
+        </div>
+
+        <div class="sync-search-wrap">
+          <input 
+            type="text" 
+            [(ngModel)]="syncSearchQuery" 
+            placeholder="Search Order ID, Table, Mode..." 
+            class="sync-search-input" />
+        </div>
+      </div>
+
+      <!-- Orders List Table -->
+      <div class="sync-table-container">
+        <div class="sync-table-header">
+          <div class="col-check">SELECT</div>
+          <div class="col-order">ORDER / TABLE</div>
+          <div class="col-items">ITEMS SUMMARY</div>
+          <div class="col-amount text-end">AMOUNT</div>
+          <div class="col-status text-center">STATUS IN OTHER DB</div>
+        </div>
+
+        <div class="sync-table-body">
+          <div 
+            class="sync-table-row" 
+            [class.row-selected]="item.selected"
+            [class.row-synced]="item.status === 'already_synced' || item.status === 'synced'"
+            *ngFor="let item of filteredSyncOrderItems">
+            
+            <div class="col-check">
+              <input 
+                type="checkbox" 
+                [(ngModel)]="item.selected" 
+                [disabled]="isPushingToQStash"
+                class="sync-checkbox" />
+            </div>
+
+            <div class="col-order">
+              <span class="order-id-badge">#{{item.orderId}}</span>
+              <span class="order-meta-info" *ngIf="item.tableNo">Table {{item.tableNo}}</span>
+              <span class="order-mode-pill" [ngClass]="item.paymentMode.toLowerCase()">{{item.paymentMode}}</span>
+            </div>
+
+            <div class="col-items" [title]="item.itemSummary">
+              <span class="items-text">{{item.itemSummary || 'No items detail'}}</span>
+            </div>
+
+            <div class="col-amount text-end">
+              <span class="amount-val">₹{{item.paidAmount | number:'1.2-2'}}</span>
+            </div>
+
+            <div class="col-status text-center">
+              <span class="status-badge already-synced" *ngIf="item.status === 'already_synced'">
+                ✅ In Other DB
+              </span>
+              <span class="status-badge missing" *ngIf="item.status === 'missing'">
+                ⏳ Needs Sync
+              </span>
+              <span class="status-badge just-synced" *ngIf="item.status === 'synced'">
+                ✓ Pushed to QStash
+              </span>
+              <span class="status-badge failed" *ngIf="item.status === 'failed'" [title]="item.errorMessage || ''">
+                ✕ Failed
+              </span>
+            </div>
+
+          </div>
+
+          <!-- Loading State -->
+          <div class="sync-empty-state text-center py-5" *ngIf="isCheckingOtherDbs">
+            <div class="spinner-border text-gold mb-3" role="status"></div>
+            <h5>Inspecting Databases...</h5>
+            <p class="text-muted small">Fetching orders for {{ syncDisplayDate }} and comparing against Dashboard DB...</p>
+          </div>
+
+          <!-- Empty State -->
+          <div class="sync-empty-state" *ngIf="!isCheckingOtherDbs && filteredSyncOrderItems.length === 0">
+            <div class="empty-icon"><i class="bi bi-check-circle"></i></div>
+            <h5>No Orders In This View</h5>
+            <p *ngIf="syncFilterTab === 'missing'">All orders are already present in the Dashboard & Stocks databases!</p>
+            <p *ngIf="syncFilterTab !== 'missing'">No matching orders found for {{ syncDisplayDate }}.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="sync-modal-footer">
+        <span class="footer-count">
+          Selected <strong>{{selectedSyncOrdersCount}}</strong> of <strong>{{syncOrderItems.length}}</strong> orders to push
+        </span>
+
+        <div class="footer-buttons">
+          <button type="button" class="btn-modal-cancel" (click)="closeSyncDatabasesModal()" [disabled]="isPushingToQStash">
+            Cancel
+          </button>
+          <button 
+            type="button" 
+            class="btn-modal-push" 
+            (click)="executePushToQStash()" 
+            [disabled]="selectedSyncOrdersCount === 0 || isPushingToQStash || isCheckingOtherDbs">
+            <span *ngIf="!isPushingToQStash">🚀 Push ({{selectedSyncOrdersCount}}) to QStash</span>
+            <span *ngIf="isPushingToQStash">⏳ Pushing... ({{syncProgressPercentage}}%)</span>
+          </button>
+        </div>
+      </div>
+
     </div>
   </div>
 </div>

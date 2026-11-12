@@ -925,4 +925,69 @@ query get_payment_mode_summary {
     });
   }
 
+  /**
+   * Fetches all paid orders and their payments for a given shift / date range
+   * for syncing to external databases (Dashboard DB & Stocks DB).
+   */
+  getShiftPaidOrdersAndPayments(dateFilter: string[], dateGte: string): Observable<any> {
+    const query = gql`
+      query GetShiftPaidOrdersAndPayments($dateFilter: [String!]!, $dateGte: timestamptz!) {
+        kubera_payment_details(
+          where: { created_at: { _in: $dateFilter } },
+          order_by: { id: desc }
+        ) {
+          id
+          order_id
+          bill_no
+          paid_amount
+          actual_amount
+          payment_mode
+          created_at
+          created_time
+        }
+        kubera_order(
+          where: {
+            order_status: { _eq: "paid" },
+            created_at: { _gte: $dateGte }
+          },
+          order_by: { id: desc },
+          limit: 200
+        ) {
+          id
+          order_ref_id
+          order_status
+          order_total_amount
+          order_summary_amount
+          order_additional_service_amount
+          table_no
+          table_place
+          customer_number
+          employee
+          comments
+          check_out_id
+          created_at
+          updated_at
+          order_items {
+            id
+            item_name
+            item_description
+            item_quantity
+            item_cost
+            status
+          }
+        }
+      }
+    `;
+
+    return this.apollo.query({
+      query,
+      fetchPolicy: 'network-only',
+      variables: {
+        dateFilter,
+        dateGte
+      },
+      context: HASURA_CONTEXT,
+    });
+  }
+
 }
