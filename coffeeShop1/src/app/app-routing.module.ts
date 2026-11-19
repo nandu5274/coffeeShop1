@@ -2,9 +2,11 @@ import { NgModule } from '@angular/core';
 import { PreloadAllModules, RouterModule, Routes } from '@angular/router';
 import { HomePageComponent } from './home-page/home-page.component';
 import { ItemsMenuComponent } from './items-menu/items-menu.component';
+import { DmenuComponent } from './dmenu/dmenu.component';
 
 const routes: Routes = [
   { path: '', component: HomePageComponent },
+  { path: 'dmenu', component: DmenuComponent },
   { path: 'menu', component: ItemsMenuComponent, data: { fragment: 'menu' } },
   {
     path: 'health',
@@ -91,4 +93,4 @@ const routes: Routes = [
   ],
   exports: [RouterModule]
 })
-export class AppRoutingModule {}
+export class AppRoutingModule { }

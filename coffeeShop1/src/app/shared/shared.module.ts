@@ -10,6 +10,7 @@ import { PosKotComponent } from '../pos-kot/pos-kot.component';
 import { PosDeliveryKotComponent } from '../pos-delivery-kot/pos-delivery-kot.component';
 import { PaymentLoginComponent } from '../payment-login/payment-login.component';
 import { ItemsMenuComponent } from '../items-menu/items-menu.component';
+import { DmenuComponent } from '../dmenu/dmenu.component';
 import { CustomerAvailableCheckerComponent } from '../customer-available-checker/customer-available-checker.component';
 import { DropboxMigrationComponent } from '../dropbox-migration/dropbox-migration.component';
 
@@ -26,6 +27,7 @@ import { DropboxMigrationComponent } from '../dropbox-migration/dropbox-migratio
     PosDeliveryKotComponent,
     PaymentLoginComponent,
     ItemsMenuComponent,
+    DmenuComponent,
     CustomerAvailableCheckerComponent,
     DropboxMigrationComponent
   ],
@@ -43,6 +45,7 @@ import { DropboxMigrationComponent } from '../dropbox-migration/dropbox-migratio
     PosDeliveryKotComponent,
     PaymentLoginComponent,
     ItemsMenuComponent,
+    DmenuComponent,
     CustomerAvailableCheckerComponent,
     DropboxMigrationComponent
   ]
