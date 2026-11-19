@@ -770,6 +770,18 @@ export class DashboardComponent implements OnInit {
   isRecordFromToday(recordDate: string, todayMMDDYYYY: string, todayYYYYMMDD: string): boolean {
     if (!recordDate) return false;
     const str = recordDate.trim();
+    const now = new Date();
+    const istTimeStr = now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' });
+    const istDate = new Date(istTimeStr);
+    if (istDate.getHours() < 5) {
+      // During midnight-to-5am operational shift, check both the operational shift date and the calendar date
+      const calM = String(istDate.getMonth() + 1).padStart(2, '0');
+      const calD = String(istDate.getDate()).padStart(2, '0');
+      const calY = String(istDate.getFullYear());
+      const calMMDD = `${calM}-${calD}-${calY}`;
+      const calYYYYMMDD = `${calY}-${calM}-${calD}`;
+      return str.includes(todayMMDDYYYY) || str.includes(todayYYYYMMDD) || str.includes(calMMDD) || str.includes(calYYYYMMDD);
+    }
     return str.includes(todayMMDDYYYY) || str.includes(todayYYYYMMDD);
   }
 
