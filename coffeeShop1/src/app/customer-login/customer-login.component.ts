@@ -1,12 +1,9 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
-import * as CryptoJS from 'crypto-js';
+import { aesEncrypt, aesDecrypt, encryptBase64Aes, decryptBase64Aes } from '../common/crypto-helper';
 import { DropboxService } from '../service/dropbox.service';
 import { SharedService } from '../service/shared-service';
 import { DataService } from '../service/data.service';
-import { GraphqlService } from '../service/graphql.service';
 import { DatePipe } from '@angular/common';
-import { MutationResult } from 'apollo-angular';
-import { catchError, throwError } from 'rxjs';
 import { CustomerService } from '../service/customer.service';
 import { ENCRYPT_KEY } from '../common/constanst';
 @Component({
@@ -69,8 +66,8 @@ export class CustomerLoginComponent {
 
   }
 
-  normalLogin() {
-    this.encryptPassword()
+  async normalLogin() {
+    await this.encryptPassword()
     this.showSpinner = true;
 
     if (this.pageType == "admin") {
@@ -79,9 +76,9 @@ export class CustomerLoginComponent {
     const sessionCartDataList = sessionStorage.getItem('loginDetails');
     if (sessionCartDataList) {
       this.loginDetailsData = JSON.parse(atob(sessionStorage.getItem('loginDetails')!));
-      this.validateUser(this.pageType)
+      await this.validateUser(this.pageType)
     } else {
-      this.getLoginDetails();
+      await this.getLoginDetails();
     }
   }
 
@@ -90,25 +87,21 @@ export class CustomerLoginComponent {
   }
 
 
-  encryptPassword() {
+  async encryptPassword() {
     const key = 'your-secret-key'; // Replace with a secure secret key
-    const encrypted = CryptoJS.AES.encrypt(this.password, key).toString();
+    const encrypted = await aesEncrypt(this.password, key);
     this.encryptedPassword = encrypted;
-    console.log("this.encryptedPassword ", this.encryptedPassword);
     return encrypted;
   }
-  encryptCapPassword(capPassword:any) {
+  async encryptCapPassword(capPassword:any) {
     const key = 'your-secret-key'; // Replace with a secure secret key
-    const encrypted = CryptoJS.AES.encrypt(capPassword, key).toString();
+    const encrypted = await aesEncrypt(capPassword, key);
     this.encryptedPassword = encrypted;
-    console.log("this.encryptedPassword ", this.encryptedPassword);
     return encrypted;
   }
-  decryptPassword(pas: any) {
+  async decryptPassword(pas: any) {
     const key = 'your-secret-key'; // Replace with the same secret key used for encryption
-    const decrypted = CryptoJS.AES.decrypt(pas, key).toString(CryptoJS.enc.Utf8);
-    return decrypted
-
+    return aesDecrypt(pas, key);
   }
 
 
@@ -121,46 +114,39 @@ export class CustomerLoginComponent {
       path = '/login_users/logins.csv';
     }
     this.loginDetails = await this.dropboxService.getFileData(path);
-    const respo = this.sharedService.parseCsvText(await this.sharedService.readBlobAsText(this.loginDetails.fileBlob)).then(
-      (data) => {
+    this.sharedService.parseCsvText(await this.sharedService.readBlobAsText(this.loginDetails.fileBlob)).then(
+      async (data) => {
         this.loginDetailsData = data;
         sessionStorage.setItem("loginDetails", btoa(JSON.stringify(this.loginDetailsData)))
-        this.validateUser(this.pageType);
+        await this.validateUser(this.pageType);
 
       },
-      (error) => {
+      () => {
         this.showError = true;
       }
     );
   }
 
-  validateUser(pageType: any) {
-    if (pageType == "admin") {
-      const user = this.loginDetailsData.find((u: any) =>
-        u.username === u.username && this.decryptPassword(u.password) === this.password);
-      this.userValidationStatus = !!user;
-      this.loginStatus.emit(this.userValidationStatus);
-      if (!this.userValidationStatus) {
-        this.showError = true;
-      } else {
+  async validateUser(pageType: any) {
+    let matched = false;
+    for (const u of this.loginDetailsData || []) {
+      const unameOk = !this.username || u.username === this.username;
+      if (unameOk && (await this.decryptPassword(u.password)) === this.password) {
+        matched = true;
+        break;
+      }
+    }
+    this.userValidationStatus = matched;
+    this.loginStatus.emit(this.userValidationStatus);
+    if (!this.userValidationStatus) {
+      this.showError = true;
+    } else {
+      if (pageType == "admin") {
         sessionStorage.removeItem('loginDetails');
-        this.showError = false;
       }
-      this.showSpinner = false;
-
+      this.showError = false;
     }
-    else {
-      const user = this.loginDetailsData.find((u: any) =>
-        u.username === u.username && this.decryptPassword(u.password) === this.password);
-      this.userValidationStatus = !!user;
-      this.loginStatus.emit(this.userValidationStatus);
-      if (!this.userValidationStatus) {
-        this.showError = true;
-      } else {
-        this.showError = false;
-      }
-      this.showSpinner = false;
-    }
+    this.showSpinner = false;
   }
 
   selectedTab: string = 'sign_in';
@@ -249,7 +235,7 @@ this.clearAllBanners()
     this.dataService.SendSimpleMail(request).subscribe();
   }
 
-  createUserinDb() {
+  async createUserinDb() {
     this.showSpinner = true;
     let customer_points: any = {};
     let customerData: any = {};
@@ -257,7 +243,7 @@ this.clearAllBanners()
     customerData.name = this.Sign_up_username;
     customerData.email_id = this.Sign_up_email_id
     customerData.mobile_number = this.Sign_up_mobileNumber
-    customerData.password = this.encrypt(this.Sign_up_password)
+    customerData.password = await this.encrypt(this.Sign_up_password)
     let data = {
       data:customerData
     }
@@ -265,7 +251,6 @@ this.clearAllBanners()
     customer_points.total_points = 0
     customer_points.customer_detail= data
     
-    console.log("deycript-number-", this.decrypt( customerData.mobile_number))
     this.customerService.createCustomerDetailsWithPoints(customer_points).subscribe(
          (result: any) => {
 
@@ -330,16 +315,12 @@ this.clearAllBanners()
   }
   private key = ENCRYPT_KEY; // Replace with your desired key
 
-  encrypt(data: string): string {
-    const encryptedData = CryptoJS.AES.encrypt(data, this.key).toString();
-    const base64EncodedData = btoa(encryptedData);
-    return base64EncodedData;
+  encrypt(data: string): Promise<string> {
+    return encryptBase64Aes(data, this.key);
   }
 
-  decrypt(encryptedData: string): string {
-    const base64DecodedData = atob(encryptedData);
-    const decryptedData = CryptoJS.AES.decrypt(base64DecodedData, this.key).toString(CryptoJS.enc.Utf8);
-    return decryptedData;
+  decrypt(encryptedData: string): Promise<string> {
+    return decryptBase64Aes(encryptedData, this.key);
   }
 
   getFormattedDate(): string {
@@ -462,10 +443,10 @@ this.clearAllBanners()
   }
 
 
-  updateCustomerPasswordUpdate() {
+  async updateCustomerPasswordUpdate() {
     this.clearAllBanners();
     this.showSpinner = true;
-    let encrypt_password = this.encrypt(this.reset_password);
+    let encrypt_password = await this.encrypt(this.reset_password);
     this.customerService.updateCustomerDetailsByEmail(this.renew_up_username, encrypt_password).subscribe(
       (result: any) => {
         if(result.data.update_kubera_profile_customer_details.affected_rows>0){
@@ -531,11 +512,11 @@ this.clearAllBanners()
     //console.log("decoder - ", this.decrypt(this.sign_in_password))
     this.customerService.getCustomerPointAndDetailsByNumber(this.sign_in_username).subscribe(
 
-      (result: any) => {
+      async (result: any) => {
 
 
        if (result.data.kubera_profile_customer_points.length>0) {
-        if(this.ValidatePassword(result.data.kubera_profile_customer_points[0].customer_detail.password, this.sign_in_password))
+        if(await this.ValidatePassword(result.data.kubera_profile_customer_points[0].customer_detail.password, this.sign_in_password))
         {
           this.clearAllBanners()
           
@@ -574,15 +555,9 @@ this.clearAllBanners()
    })
   }
 
-  ValidatePassword(dBPassword:any, userPassword:any)
+  async ValidatePassword(dBPassword:any, userPassword:any): Promise<boolean>
   {
-      let depcrypt_dbPassword= this.decrypt(dBPassword)
-      if(depcrypt_dbPassword == userPassword)
-      {
-        return true;
-      }else
-      {
-        return false;
-      }
+      const depcrypt_dbPassword = await this.decrypt(dBPassword);
+      return depcrypt_dbPassword == userPassword;
   }
 }

@@ -1,8 +1,7 @@
 import { trigger, transition, style, animate } from '@angular/animations';
 
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, Renderer2, ViewChild } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { Howl } from 'howler';
 import { Subscription, filter } from 'rxjs';
 import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
 import { VERSION } from './common/constanst';
@@ -27,7 +26,6 @@ import { SharedService } from './service/shared-service';
 export class AppComponent implements OnInit, OnDestroy {
   title = 'cofeeshop1';
   version: any = VERSION;
-  private sound: Howl;
   isPopupOpen = false;
   selectedFloor = '';
   tableNumber = undefined;
@@ -37,41 +35,30 @@ export class AppComponent implements OnInit, OnDestroy {
   /** Hide Cafe Kubera marketing nav/footer on staff pages like delivery-agent */
   hideMarketingShell = false;
   private routerSub?: Subscription;
+  private swSub?: Subscription;
 
   public loadScript(url: string) {
-    let node = document.createElement('script');
+    if (document.querySelector(`script[src="${url}"]`)) {
+      return;
+    }
+    const node = document.createElement('script');
     node.src = url;
     node.type = 'text/javascript';
-    document.getElementsByTagName('head')[0].appendChild(node);
+    node.defer = true;
+    document.body.appendChild(node);
   }
 
-  hearts: { left: number, duration: number }[] = [];
-  @ViewChild('container') container!: ElementRef;
-
   constructor(
-    private renderer: Renderer2,
     private dataService: HasuraApiService,
     private webSocketService: WebSocketService,
     private sharedService: SharedService,
     private router: Router,
     private swUpdate: SwUpdate
-  ) {
-    this.sound = new Howl({
-      src: ['assets/audio/ipl.mp3'],
-    });
-  }
-
-
-
-  playSound() {
-    this.sound.play();
-  }
-
-
+  ) {}
 
   ngOnInit(): void {
     if (this.swUpdate.isEnabled) {
-      this.swUpdate.versionUpdates
+      this.swSub = this.swUpdate.versionUpdates
         .pipe(filter((evt): evt is VersionReadyEvent => evt.type === 'VERSION_READY'))
         .subscribe(() => {
           this.swUpdate.activateUpdate().then(() => {
@@ -80,17 +67,15 @@ export class AppComponent implements OnInit, OnDestroy {
         });
     }
 
-    this.loadScript("assets/js/main.js");
-    this.generateHearts();
-    this.getLatestVersion()
-    this.openModal('d')
+    this.loadScript('assets/js/main.js');
+    this.getLatestVersion();
 
-    //below code is for popups 
+    const currentPath = (window.location.pathname || '/').split('?')[0];
+    const isHomePath = currentPath === '/' || currentPath === '' || currentPath === '/index.html';
+    if (isHomePath && !sessionStorage.getItem('hasSeenAdModal')) {
+      this.openModal('d');
+    }
 
-
-    //this.playSound();
-    this.updateImageBasedOnScreenSize();
-    //above code is for popups
     this.refreshShellVisibility();
     this.routerSub = this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
@@ -99,125 +84,107 @@ export class AppComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.routerSub?.unsubscribe();
+    this.swSub?.unsubscribe();
+  }
+
+  private isNonTablePublicOrStaffPath(path: string): boolean {
+    const prefixes = [
+      '/dmenu',
+      '/d-menu',
+      '/ar',
+      '/health',
+      '/status',
+      '/captain',
+      '/counter',
+      '/payment',
+      '/kit',
+      '/stock',
+      '/dashboard',
+      '/menu-update',
+      '/cap',
+      '/admin',
+      '/external-profile',
+      '/profile',
+      '/card'
+    ];
+    return prefixes.some((p) => path === p || path.startsWith(`${p}/`));
+  }
+
+  private isNotFoundRouteActive(): boolean {
+    let route = this.router.routerState.root;
+    while (route.firstChild) {
+      route = route.firstChild;
+    }
+    return Boolean(route.snapshot.data?.['isNotFound']);
   }
 
   refreshShellVisibility(): void {
     const url = this.router.url || '';
+    const path = url.split('?')[0].split('#')[0];
     const deliveryMode = sessionStorage.getItem('order_mode') === 'delivery';
     this.hideMarketingShell = isStaffShellUrl(url);
     this.hideCallWaiter =
       this.hideMarketingShell ||
       isCustomerDeliveryUrl(url) ||
-      (deliveryMode && (url.includes('/menu') || url.includes('/items-cart')));
+      this.isNonTablePublicOrStaffPath(path) ||
+      this.isNotFoundRouteActive() ||
+      (deliveryMode && (path === '/menu' || path === '/order-menu' || path.startsWith('/items-cart')));
     if (this.hideCallWaiter) {
       this.isPopupOpen = false;
+    }
+    if (!this.isNonTablePublicOrStaffPath(path) && path !== '/' && path !== '') {
+      this.closeModal();
     }
     document.body.classList.toggle('staff-shell', this.hideMarketingShell);
   }
 
-  ngAfterViewInit(): void {
-    if (this.container) {
-      this.scrollToBottom();
-    }
-
-  }
-
   getLatestVersion() {
-    this.dataService.getLatestVersion().subscribe((response) => {
-      // Handle the response here
-      const versionNumber = response.kubera_Account_ui_version[0].verison;
-      const recursiveStatus = response.kubera_Account_ui_version[0].recursive;
-      console.log("API version - ", versionNumber);
-      console.log("UI version - ", this.version); // Example: log the response
-      this.checkVersion(versionNumber, recursiveStatus)
-    },
-      (error) => {
-        // Handle errors here
+    this.dataService.getLatestVersion().subscribe({
+      next: (response) => {
+        const versionRow = response?.kubera_Account_ui_version?.[0];
+        if (!versionRow) return;
+        const versionNumber = versionRow.verison;
+        const recursiveStatus = versionRow.recursive;
+        this.checkVersion(versionNumber, recursiveStatus);
+      },
+      error: (error) => {
         console.error(error);
-      });
-  }
-
-  generateHearts(): void {
-    let counter = 0;
-    const intervalId = setInterval(() => {
-      if (counter >= 50) {
-        clearInterval(intervalId);
-        return;
       }
-      const newHeart = {
-        left: this.getRandomNumber(0, window.innerWidth - 20),
-        duration: this.getRandomNumber(3, 7) // Duration in seconds
-      };
-      this.hearts.push(newHeart);
-      this.scrollToBottom();
-      counter++;
-    }, 900);
-  }
-
-  scrollToBottom(): void {
-    try {
-      if (this.container) {
-        this.renderer.setProperty(this.container.nativeElement, 'scrollTop', this.container.nativeElement.scrollHeight);
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  }
-
-  getRandomNumber(min: number, max: number): number {
-    return Math.random() * (max - min) + min;
-  }
-
-  @HostListener('window:scroll', ['$event'])
-  onScroll(event: any): void {
-    this.restartAnimation();
-  }
-
-  restartAnimation(): void {
-    const elements = document.querySelectorAll('.heart');
-    elements.forEach((element) => {
-      element.classList.remove('animation');
-
-      element.classList.add('animation');
     });
   }
-
 
   showModal = false;
 
   showOrderModal = false;
 
-  openModal(item: any) {
-
+  openModal(_item: any) {
     this.showModal = true;
-    this.updateImageBasedOnScreenSize()
+    this.updateImageBasedOnScreenSize();
     document.body.style.overflow = 'hidden';
   }
 
   closeModal() {
-
+    if (!this.showModal) {
+      return;
+    }
     this.showModal = false;
+    sessionStorage.setItem('hasSeenAdModal', '1');
     document.body.style.overflow = 'auto';
   }
 
-  @HostListener('window:resize', ['$event'])
-  onResize(event: any) {
-    this.updateImageBasedOnScreenSize();
+  @HostListener('window:resize')
+  onResize() {
+    if (this.showModal) {
+      this.updateImageBasedOnScreenSize();
+    }
   }
   imageUrl: string = '';
   updateImageBasedOnScreenSize() {
     const screenWidth = window.innerWidth;
     if (screenWidth < 768) {
-      // Set image for small screens
       this.imageUrl = 'assets/img/event/exp.jpg';
     } else {
-      // Set image for larger screens
       this.imageUrl = 'assets/img/event/exp-L.jpg';
-    }
-    // Instant browser image preloader
-    if (typeof window !== 'undefined' && this.imageUrl) {
-      const preloadImg = new Image();
-      preloadImg.src = this.imageUrl;
     }
   }
   showPopup: boolean = false;

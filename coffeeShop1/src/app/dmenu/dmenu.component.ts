@@ -1,16 +1,7 @@
-import { AfterViewInit, Component, ElementRef, OnInit, ViewChild, Renderer2, ChangeDetectorRef, OnDestroy } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Router } from '@angular/router';
-import { SharedService } from '../service/shared-service';
-import * as menuListJsonData from 'src/app/sampleResponse/menu-list.json';
+import { AfterViewInit, Component, ElementRef, OnInit, ViewChild, ChangeDetectorRef, OnDestroy } from '@angular/core';
 import * as menuCourseCuisineListJsonData from 'src/app/sampleResponse/cuisine-list.json';
-import {
-  KUBERA_ACCOUNT_MENU_GRAPHQL_QUERY_API,
-  KUBERA_ACCOUNT_MENU_GRAPHQL_KEY,
-  UPSTASH_REDIS_REST_URL,
-  UPSTASH_REDIS_REST_TOKEN
-} from '../common/constanst';
-import { firstValueFrom, Observable, Subject } from 'rxjs';
+import { Subject } from 'rxjs';
+import { MenuDataService } from '../service/menu-data.service';
 
 @Component({
   selector: 'app-dmenu',
@@ -25,11 +16,10 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
   isLoading: boolean = false;
   showMenu: boolean = true;
   showCourse: boolean = true;
-  useRemoteMenuData: boolean = true;
-  menuEndpointUrl: string = KUBERA_ACCOUNT_MENU_GRAPHQL_QUERY_API;
 
-  menuListData: any = menuListJsonData;
+  menuListData: any = null;
   menuCourseCuisineList: any = JSON.parse(JSON.stringify(menuCourseCuisineListJsonData));
+  private rawCuisineList: any = JSON.parse(JSON.stringify(menuCourseCuisineListJsonData));
   menuCourseList: any[] = [];
   menuItemsList: any[] = [];
   filteredMenuCourseList: any[] = [];
@@ -48,20 +38,17 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('menuContainer') menuContainer!: ElementRef;
 
   private destroy$ = new Subject<void>();
+  private scrollHintTimer: ReturnType<typeof setInterval> | null = null;
+  private lastMenuFingerprint: string = '';
 
   constructor(
-    private sharedService: SharedService,
-    private renderer: Renderer2,
-    private el: ElementRef,
     private cdRef: ChangeDetectorRef,
-    private http: HttpClient,
-    private router: Router
+    private menuDataService: MenuDataService
   ) {}
 
   ngOnInit(): void {
     this.showMenu = true;
     this.showCourse = true;
-    this.useRemoteMenuData = true;
     this.populateMenuList();
   }
 
@@ -72,6 +59,11 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+    if (this.scrollHintTimer) {
+      clearInterval(this.scrollHintTimer);
+      this.scrollHintTimer = null;
+    }
+    document.body.style.overflow = '';
   }
 
   originalOrder = (a: any, b: any): number => {
@@ -79,101 +71,55 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
   };
 
   // -----------------------------------------------------------------------------
-  // Data Fetching & Upstash Redis Sync
+  // Data Fetching with Instant Session SWR Cache + MenuDataService
   // -----------------------------------------------------------------------------
   async populateMenuList(): Promise<void> {
-    this.isLoading = true;
-    if (this.useRemoteMenuData && this.menuEndpointUrl) {
-      try {
-        const cachedMenu = await this.fetchRedisMenuData();
-        if (cachedMenu) {
-          this.menuListData = cachedMenu;
-          this.processMenuData(this.menuListData);
-          this.isLoading = false;
-          return;
+    const cached = this.menuDataService.getCachedMenu();
+    if (cached) {
+      this.menuListData = cached;
+      this.lastMenuFingerprint = JSON.stringify(cached);
+      this.processMenuData(cached, true);
+      this.isLoading = false;
+
+      // Refresh silently in background so menu updates appear without blocking first paint
+      this.menuDataService.fetchLiveMenu().then((fresh) => {
+        if (!fresh) return;
+        const freshFp = JSON.stringify(fresh);
+        if (freshFp !== this.lastMenuFingerprint) {
+          this.lastMenuFingerprint = freshFp;
+          this.menuListData = fresh;
+          this.processMenuData(fresh, true);
+          this.cdRef.markForCheck();
         }
-
-        const result = await firstValueFrom(this.fetchRemoteMenuData());
-        this.menuListData = this.normalizeRemoteMenuData(result);
-
-        this.setRedisMenuData(this.menuListData).catch((err) => {
-          console.error('Error caching menu in Redis:', err);
-        });
-
-        this.processMenuData(this.menuListData);
-      } catch (error: any) {
-        console.error('Remote menu fetch failed, falling back to local JSON.', error);
-        this.menuListData = menuListJsonData;
-        this.processMenuData(this.menuListData);
-      } finally {
-        this.isLoading = false;
-      }
+      }).catch(() => {});
       return;
     }
 
-    this.processMenuData(this.menuListData);
-    this.isLoading = false;
-  }
-
-  private fetchRemoteMenuData(): Observable<any> {
-    const headers = new HttpHeaders({
-      'Content-Type': 'application/json',
-      'x-hasura-admin-secret': KUBERA_ACCOUNT_MENU_GRAPHQL_KEY
-    });
-    return this.http.get<any>(this.menuEndpointUrl, { headers });
-  }
-
-  private normalizeRemoteMenuData(response: any): any {
-    if (Array.isArray(response?.menu_json_mv) && response.menu_json_mv.length > 0) {
-      return response.menu_json_mv[0]?.menu_json ?? response;
-    }
-    return response?.menu ? response : response?.data ? response.data : response;
-  }
-
-  private async fetchRedisMenuData(): Promise<any> {
-    const headers = new HttpHeaders({
-      Authorization: `Bearer ${UPSTASH_REDIS_REST_TOKEN}`,
-      'Content-Type': 'application/json'
-    });
+    this.isLoading = true;
     try {
-      const response = await firstValueFrom(
-        this.http.post<any>(UPSTASH_REDIS_REST_URL, ['GET', 'menu_data'], { headers })
-      );
-      if (response && response.result) {
-        return JSON.parse(response.result);
-      }
-    } catch (e) {
-      console.error('Failed to fetch menu from Redis:', e);
-    }
-    return null;
-  }
-
-  private async setRedisMenuData(menuData: any): Promise<any> {
-    const headers = new HttpHeaders({
-      Authorization: `Bearer ${UPSTASH_REDIS_REST_TOKEN}`,
-      'Content-Type': 'application/json'
-    });
-    try {
-      await firstValueFrom(
-        this.http.post<any>(
-          UPSTASH_REDIS_REST_URL,
-          ['SET', 'menu_data', JSON.stringify(menuData)],
-          { headers }
-        )
-      );
-    } catch (e) {
-      console.error('Failed to set menu in Redis:', e);
+      const liveMenu = await this.menuDataService.fetchLiveMenu();
+      this.menuListData = liveMenu;
+      this.lastMenuFingerprint = JSON.stringify(liveMenu || {});
+      this.processMenuData(this.menuListData, false);
+    } finally {
+      this.isLoading = false;
     }
   }
 
-  private processMenuData(menuData: any): void {
+  private processMenuData(menuData: any, preserveSelection: boolean = false): void {
     this.showMenu = true;
     this.showCourse = true;
 
+    const prevCuisine = this.activeCuisine;
+    const prevCategory = this.activeCategory;
+    const prevVeg = this.activeVegFilter;
+
+    this.menuCourseCuisineList = JSON.parse(JSON.stringify(this.rawCuisineList));
+
     setTimeout(() => {
-      const loadEvent = new Event('load');
-      window.dispatchEvent(loadEvent);
-      this.triggerScrollHintNudge();
+      if (!this.destroy$.closed) {
+        this.triggerScrollHintNudge();
+      }
     }, 20);
 
     this.menuList = menuData?.menu ?? menuData;
@@ -228,8 +174,17 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
       });
     }
 
-    this.activeVegFilter = 'all';
-    if (this.menuCourseCuisineList.cuisines && this.menuCourseCuisineList.cuisines.length > 0) {
+    this.activeVegFilter = preserveSelection ? prevVeg : 'all';
+    if (
+      preserveSelection &&
+      prevCuisine !== 'all' &&
+      this.menuCourseCuisineList.cuisines?.some((c: any) => c.cuisine.type === prevCuisine)
+    ) {
+      this.selectCuisine(prevCuisine);
+      if (prevCategory !== 'all' && this.filteredMenuCourseList.some((c: any) => c.type === prevCategory)) {
+        this.selectCategory(prevCategory);
+      }
+    } else if (this.menuCourseCuisineList.cuisines && this.menuCourseCuisineList.cuisines.length > 0) {
       this.selectCuisine(this.menuCourseCuisineList.cuisines[0].cuisine.type);
     } else {
       this.activeCuisine = 'all';
@@ -342,12 +297,19 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
   // Dotted Peek Animation
   // -----------------------------------------------------------------------------
   triggerScrollHintNudge(): void {
+    if (this.scrollHintTimer) {
+      clearInterval(this.scrollHintTimer);
+      this.scrollHintTimer = null;
+    }
     let attempts = 0;
-    const interval = setInterval(() => {
+    this.scrollHintTimer = setInterval(() => {
       attempts++;
       const el = document.getElementById('cuisine-filters-v2');
       if (el && el.scrollWidth > el.clientWidth) {
-        clearInterval(interval);
+        if (this.scrollHintTimer) {
+          clearInterval(this.scrollHintTimer);
+          this.scrollHintTimer = null;
+        }
 
         const totalCycles = 2;
         const cycleDuration = 900;
@@ -370,7 +332,10 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
 
         requestAnimationFrame(animatePeek);
       } else if (attempts > 30) {
-        clearInterval(interval);
+        if (this.scrollHintTimer) {
+          clearInterval(this.scrollHintTimer);
+          this.scrollHintTimer = null;
+        }
       }
     }, 150);
   }
@@ -419,11 +384,11 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
     this.selectedItem.name = this.originalName;
     this.selectedItem.id = this.originalId;
 
-    let totalCost = this.originalCost;
+    let totalCost = Number(this.originalCost) || 0;
 
     if (this.selectedItem.selectedFlavour) {
       const flavourName = this.selectedItem.selectedFlavour;
-      const flavourPrice = this.selectedItem.list?.[flavourName] || 0;
+      const flavourPrice = Number(this.selectedItem.list?.[flavourName]) || 0;
       totalCost += flavourPrice;
       this.selectedItem.name = this.originalName + ' (' + flavourName + ')';
     }

@@ -7,129 +7,163 @@ import { KUBERA_API_WEB_SOCKET_URL } from '../common/constanst';
   providedIn: 'root'
 })
 export class WebSocketService implements OnDestroy {
-
-  private stompClient: any;
   private messageSubject: Subject<MessageEvent> = new Subject<MessageEvent>();
   private connectionStatusSubject: Subject<boolean> = new Subject<boolean>();
   private isOpen: boolean = false;
-  private socket: any;
+  private socket: any = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private listenersBound: boolean = false;
+  private destroyed: boolean = false;
 
-  constructor() {
-    this.connect();
+  private readonly handleOffline = () => {
+    this.closeConnection();
+    this.updateConnectionStatus(false);
+  };
+
+  private readonly handleOnline = () => {
+    this.reconnect();
+  };
+
+  constructor() {}
+
+  /** Connects lazily when an active staff/order feature actually needs real-time WS. */
+  public ensureConnected(): void {
+    if (this.destroyed || this.socket) {
+      return;
+    }
     this.setupConnectionListeners();
+    this.connect();
   }
 
-  private connect() {
-    this.socket = new SockJS(KUBERA_API_WEB_SOCKET_URL);
+  private connect(): void {
+    if (this.destroyed) {
+      return;
+    }
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+
+    try {
+      this.socket = new SockJS(KUBERA_API_WEB_SOCKET_URL);
+    } catch (e) {
+      console.error('SockJS init failed', e);
+      this.socket = null;
+      return;
+    }
 
     this.socket.onopen = () => {
       this.isOpen = true;
-      console.log('Connection opened');
       this.updateConnectionStatus(true);
     };
 
     this.socket.onclose = () => {
       this.isOpen = false;
-      console.log('Connection closed');
+      this.socket = null;
       this.updateConnectionStatus(false);
-      this.reconnect(); // Try to reconnect on close
+      this.reconnect();
     };
 
     this.socket.onerror = (error: any) => {
       console.error('WebSocket error', error);
       this.isOpen = false;
       this.updateConnectionStatus(false);
-      this.socket.close(); // Close socket on error
+      try {
+        this.socket?.close();
+      } catch {}
     };
 
     this.socket.onmessage = (event: MessageEvent) => this.handleMessage(event);
   }
 
-  private setupConnectionListeners() {
-    window.addEventListener('offline', () => {
-      console.log('Internet disconnected');
-      this.closeConnection();
-      this.updateConnectionStatus(false);
-    });
-
-    window.addEventListener('online', () => {
-      console.log('Internet reconnected');
-      this.reconnect();
-    });
+  private setupConnectionListeners(): void {
+    if (this.listenersBound) {
+      return;
+    }
+    this.listenersBound = true;
+    window.addEventListener('offline', this.handleOffline);
+    window.addEventListener('online', this.handleOnline);
   }
 
-  private handleMessage(event: MessageEvent) {
+  private handleMessage(event: MessageEvent): void {
     this.messageSubject.next(event);
   }
 
-  sendMessage(message: string) {
-    if (this.isOpen) {
-      this.socket.send(message);
-    } else {
-      console.warn('Cannot send message, WebSocket is not open');
-    }
-  }
-  send(message: any) {
-    if (this.isOpen) {
+  sendMessage(message: string): void {
+    this.ensureConnected();
+    if (this.isOpen && this.socket) {
       this.socket.send(message);
     } else {
       console.warn('Cannot send message, WebSocket is not open');
     }
   }
 
-  closeConnection() {
-    if (this.isOpen) {
-      this.socket.close();
-      this.isOpen = false;
-      this.updateConnectionStatus(false);
-    }
+  send(message: any): void {
+    this.sendMessage(message);
   }
 
-  onMessage(callback: (data: any) => void) {
-    this.socket.onmessage = (event:any) => {
-      callback(JSON.parse(event.data));
-    };
+  closeConnection(): void {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.socket) {
+      try {
+        this.socket.onclose = null;
+        this.socket.close();
+      } catch {}
+      this.socket = null;
+    }
+    this.isOpen = false;
+    this.updateConnectionStatus(false);
+  }
+
+  onMessage(callback: (data: any) => void): void {
+    this.ensureConnected();
+    if (this.socket) {
+      this.socket.onmessage = (event: any) => {
+        callback(JSON.parse(event.data));
+      };
+    }
   }
 
   getMessageSubject(): Observable<MessageEvent> {
+    this.ensureConnected();
     return this.messageSubject.asObservable();
   }
 
   getConnectionStatus(): Observable<boolean> {
+    this.ensureConnected();
     return this.connectionStatusSubject.asObservable();
   }
 
-  private updateConnectionStatus(isConnected: boolean) {
+  private updateConnectionStatus(isConnected: boolean): void {
     this.connectionStatusSubject.next(isConnected);
   }
 
-  reconnect() {
-    this.closeConnection(); // Ensure the existing connection is closed
-    if (!navigator.onLine) return; // Only reconnect if online
-    console.log('Attempting to reconnect...');
-    setTimeout(() => this.connect(), 1000); // Retry connection after a delay
+  reconnect(): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.closeConnection();
+    if (!navigator.onLine) {
+      return;
+    }
+    this.setupConnectionListeners();
+    this.reconnectTimer = setTimeout(() => this.connect(), 1500);
   }
 
   isConnectionEstablished(): boolean {
     return this.isOpen;
   }
 
-  
-/*************  ✨ Windsurf Command ⭐  *************/
-/**
- * Cleans up the WebSocket service by removing event listeners for
- * 'offline' and 'online' network events to prevent memory leaks.
- * Ensures that the WebSocket connection is properly closed when
- * the service is destroyed.
- */
-
-/*******  95d84c4a-2402-46b2-b138-db241865e369  *******/
-  ngOnDestroy() {
-    window.removeEventListener('offline', this.closeConnection);
-    window.removeEventListener('online', this.reconnect);
-    this.closeConnection(); // Ensure connection is closed on service destruction
+  ngOnDestroy(): void {
+    this.destroyed = true;
+    if (this.listenersBound) {
+      window.removeEventListener('offline', this.handleOffline);
+      window.removeEventListener('online', this.handleOnline);
+      this.listenersBound = false;
+    }
+    this.closeConnection();
   }
-
-
-  
 }

@@ -2,7 +2,6 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { catchError, Observable, throwError } from 'rxjs';
 import { CUSTOMER_ACCOUNT_GRAPHQL_URL, CUSTOMER_ACCOUNT_GRAPHQL_ADMIN_SECRETE} from '../common/constanst';
-import { gql } from 'graphql-tag';
 
 @Injectable({
     providedIn: 'root',

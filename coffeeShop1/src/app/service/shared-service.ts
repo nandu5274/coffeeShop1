@@ -1,7 +1,6 @@
 import { Injectable } from "@angular/core";
 import { BehaviorSubject, Observable, Subject } from "rxjs";
 import { CartItemDto } from "../dtos/CartItemDto";
-import * as Papa from 'papaparse';
 import { ResponseDto } from "../dtos/responseDto";
 import { Router } from "@angular/router";
 
@@ -370,11 +369,17 @@ async parseNestedCsvToObjectDynamic3THeader(blob: Blob): Promise<{ headers1: Rec
  readBlobAsObjects(blob: Blob): Observable<any[]> {
   return new Observable<any[]>((observer) => {
     const reader = new FileReader();
-    reader.onload = (event) => {
-      const text = event!.target!.result as string;
-      const parsedData = Papa.parse(text, { header: true }).data;
-      observer.next(parsedData);
-      observer.complete();
+    reader.onload = async (event) => {
+      try {
+        const text = event!.target!.result as string;
+        const PapaModule: any = await import('papaparse');
+        const PapaLib = PapaModule.default || PapaModule;
+        const parsedData = PapaLib.parse(text, { header: true }).data;
+        observer.next(parsedData);
+        observer.complete();
+      } catch (err) {
+        observer.error(err);
+      }
     };
     reader.onerror = (event) => {
       observer.error(event);
@@ -383,13 +388,15 @@ async parseNestedCsvToObjectDynamic3THeader(blob: Blob): Promise<{ headers1: Rec
   });
 }
 
-parseCsvText(csvText: string): Promise<any[]> {
+async parseCsvText(csvText: string): Promise<any[]> {
+  const PapaModule: any = await import('papaparse');
+  const PapaLib = PapaModule.default || PapaModule;
   return new Promise<any[]>((resolve, reject) => {
-    Papa.parse(csvText, {
+    PapaLib.parse(csvText, {
       header: true,
       dynamicTyping: true,
       skipEmptyLines: true,
-      complete: (result) => {
+      complete: (result: any) => {
         resolve(result.data);
       },
       error: (error: any) => {

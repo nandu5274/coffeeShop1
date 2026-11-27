@@ -1,13 +1,12 @@
-import { AfterViewInit, Component, ElementRef, EventEmitter, OnInit, Output, ViewChild, Renderer2, SimpleChanges, ChangeDetectorRef } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild, ChangeDetectorRef } from '@angular/core';
 import { Router } from '@angular/router';
 import { CartItemDto } from '../dtos/CartItemDto';
 import { SharedService } from '../service/shared-service';
-import * as menuListJsonData from 'src/app/sampleResponse/menu-list.json';
 import * as menuCourseCuisineListJsonData from 'src/app/sampleResponse/cuisine-list.json';
 import { CustomerService } from '../service/customer.service';
-import { KUBERA_ACCOUNT_MENU_GRAPHQL_QUERY_API, KUBERA_ACCOUNT_MENU_GRAPHQL_KEY, UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN, SELF_ORDERING_ENABLED } from '../common/constanst';
-import { firstValueFrom, Observable, Subject } from 'rxjs';
+import { MenuDataService } from '../service/menu-data.service';
+import { SELF_ORDERING_ENABLED } from '../common/constanst';
+import { Subject, takeUntil } from 'rxjs';
 
 
 @Component({
@@ -15,20 +14,21 @@ import { firstValueFrom, Observable, Subject } from 'rxjs';
   templateUrl: './items-menu.component.html',
   styleUrls: ['./items-menu.component.scss']
 })
-export class ItemsMenuComponent implements AfterViewInit, OnInit {
+export class ItemsMenuComponent implements AfterViewInit, OnInit, OnDestroy {
   filteredMenuItems: any;
   activeCuisine: string = 'all';
   activeCategory: string = 'all';
   activeVegFilter: 'all' | 'veg' | 'non-veg' = 'all';
   isLoading: boolean = false;
+  private scrollHintTimer: ReturnType<typeof setInterval> | null = null;
+  private menuFlagBound: boolean = false;
+  private lastMenuFingerprint: string = '';
 
-  constructor(private sharedService: SharedService, private renderer: Renderer2,
+  constructor(private sharedService: SharedService,
     private customerService: CustomerService, private el: ElementRef, private cdRef: ChangeDetectorRef,
-    private http: HttpClient, private router: Router) { }
+    private router: Router, private menuDataService: MenuDataService) { }
   showMenu: any = false
   showCourse: any = false
-  useRemoteMenuData: boolean = true;
-  menuEndpointUrl: string = KUBERA_ACCOUNT_MENU_GRAPHQL_QUERY_API;
   showFirstTimeDemo: boolean = false;
   demoStep: number = 1;
   showChefSplPopup: boolean = false;
@@ -59,15 +59,13 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit {
       this.showCourse = true;
     }
 
-    this.useRemoteMenuData = true;
     this.populateMenuList();
-    this.sharedService.getIsLoginFlag().subscribe((data) => {
+    this.sharedService.getIsLoginFlag().pipe(takeUntil(this.destroy$)).subscribe((data) => {
       this.is_login = sessionStorage.getItem('is_login');
       if (data) {
         this.getLoyalPoints();
       }
-
-    })
+    });
   }
 
   checkFirstTimeUserDemo() {
@@ -162,8 +160,9 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit {
 
 
 
-  menuListData: any = menuListJsonData;
+  menuListData: any = null;
   menuCourseCuisineList: any = JSON.parse(JSON.stringify(menuCourseCuisineListJsonData));
+  private rawCuisineList: any = JSON.parse(JSON.stringify(menuCourseCuisineListJsonData));
   menuCourseList: any = [];
   menuItemsList: any = [];
   filteredMenuCourseList: any = [];
@@ -224,13 +223,20 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit {
   }
 
   triggerScrollHintNudge() {
+    if (this.scrollHintTimer) {
+      clearInterval(this.scrollHintTimer);
+      this.scrollHintTimer = null;
+    }
     let attempts = 0;
-    const interval = setInterval(() => {
+    this.scrollHintTimer = setInterval(() => {
       attempts++;
       const el = document.getElementById('cuisine-filters-v2');
       if (el && el.scrollWidth > el.clientWidth) {
-        clearInterval(interval);
-        
+        if (this.scrollHintTimer) {
+          clearInterval(this.scrollHintTimer);
+          this.scrollHintTimer = null;
+        }
+
         const totalCycles = 2;
         const cycleDuration = 900;
         const totalDuration = totalCycles * cycleDuration;
@@ -252,18 +258,25 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit {
 
         requestAnimationFrame(animatePeek);
       } else if (attempts > 30) {
-        clearInterval(interval);
+        if (this.scrollHintTimer) {
+          clearInterval(this.scrollHintTimer);
+          this.scrollHintTimer = null;
+        }
       }
     }, 150);
   }
 
-  handleCustomEvent(event: Event): void {
+  handleCustomEvent(_event: Event): void {
     window.removeEventListener('customEvent', this.handleCustomEvent);
   }
   private destroy$ = new Subject<void>();
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+    if (this.scrollHintTimer) {
+      clearInterval(this.scrollHintTimer);
+      this.scrollHintTimer = null;
+    }
     window.removeEventListener('customEvent', this.handleCustomEvent);
   }
 
@@ -354,7 +367,7 @@ onFlavourChange() {
   this.selectedItem.name = this.originalName;
   this.selectedItem.id = this.originalId;
 
-  let totalCost = this.originalCost;
+  let totalCost = Number(this.originalCost) || 0;
 
   // Apply flavour price
   if (this.selectedItem.selectedFlavour) {
@@ -362,7 +375,7 @@ onFlavourChange() {
     const flavourName = this.selectedItem.selectedFlavour;
 
     const flavourPrice =
-      this.selectedItem.list?.[flavourName] || 0;
+      Number(this.selectedItem.list?.[flavourName]) || 0;
 
     totalCost += flavourPrice;
 
@@ -419,115 +432,66 @@ onFlavourChange() {
     }
   }
 
-  private async fetchRedisMenuData(): Promise<any> {
-    const headers = new HttpHeaders({
-      'Authorization': `Bearer ${UPSTASH_REDIS_REST_TOKEN}`,
-      'Content-Type': 'application/json'
-    });
-    try {
-      const response = await firstValueFrom(
-        this.http.post<any>(UPSTASH_REDIS_REST_URL, ['GET', 'menu_data'], { headers })
-      );
-      if (response && response.result) {
-        return JSON.parse(response.result);
-      }
-    } catch (e) {
-      console.error('Failed to fetch menu from Redis:', e);
-    }
-    return null;
-  }
-
-  private async setRedisMenuData(menuData: any): Promise<any> {
-    const headers = new HttpHeaders({
-      'Authorization': `Bearer ${UPSTASH_REDIS_REST_TOKEN}`,
-      'Content-Type': 'application/json'
-    });
-    try {
-      await firstValueFrom(
-        this.http.post<any>(
-          UPSTASH_REDIS_REST_URL,
-          ['SET', 'menu_data', JSON.stringify(menuData)],
-          { headers }
-        )
-      );
-    } catch (e) {
-      console.error('Failed to set menu in Redis:', e);
-    }
-  }
-
   async populateMenuList() {
-    this.isLoading = true;
-    if (this.useRemoteMenuData && this.menuEndpointUrl) {
-      try {
-        console.log('Checking Redis cache for menu...');
-        const cachedMenu = await this.fetchRedisMenuData();
-        if (cachedMenu) {
-          console.log('Redis cache hit for menu!');
-          this.menuListData = cachedMenu;
-          this.processMenuData(this.menuListData);
-          this.isLoading = false;
-          return;
+    const cached = this.menuDataService.getCachedMenu();
+    if (cached) {
+      this.menuListData = cached;
+      this.lastMenuFingerprint = JSON.stringify(cached);
+      this.processMenuData(cached, true);
+      this.isLoading = false;
+
+      this.menuDataService.fetchLiveMenu().then((fresh) => {
+        if (!fresh) return;
+        const fp = JSON.stringify(fresh);
+        if (fp !== this.lastMenuFingerprint) {
+          this.lastMenuFingerprint = fp;
+          this.menuListData = fresh;
+          this.processMenuData(fresh, true);
+          this.cdRef.markForCheck();
         }
-
-        console.log('Redis cache miss! Fetching menu from Hasura...');
-        const result = await firstValueFrom(this.fetchRemoteMenuData());
-        this.menuListData = this.normalizeRemoteMenuData(result);
-
-        this.setRedisMenuData(this.menuListData).then(() => {
-          console.log('Cached menu in Redis successfully.');
-        }).catch(err => {
-          console.error('Error caching menu in Redis:', err);
-        });
-
-        this.processMenuData(this.menuListData);
-      } catch (error: any) {
-        console.error('Remote menu fetch failed, falling back to local JSON.', error);
-        this.menuListData = menuListJsonData;
-        this.processMenuData(this.menuListData);
-      } finally {
-        this.isLoading = false;
-      }
+      }).catch(() => {});
       return;
     }
 
-    this.processMenuData(this.menuListData);
-    this.isLoading = false;
-  }
-
-  private fetchRemoteMenuData(): Observable<any> {
-    const headers = new HttpHeaders({
-      'Content-Type': 'application/json',
-      'x-hasura-admin-secret': KUBERA_ACCOUNT_MENU_GRAPHQL_KEY,
-    });
-
-    return this.http.get<any>(this.menuEndpointUrl, { headers });
-  }
-
-  private normalizeRemoteMenuData(response: any): any {
-    if (Array.isArray(response?.menu_json_mv) && response.menu_json_mv.length > 0) {
-      return response.menu_json_mv[0]?.menu_json ?? response;
+    this.isLoading = true;
+    try {
+      const liveMenu = await this.menuDataService.fetchLiveMenu();
+      this.menuListData = liveMenu;
+      this.lastMenuFingerprint = JSON.stringify(liveMenu || {});
+      this.processMenuData(this.menuListData, false);
+    } finally {
+      this.isLoading = false;
     }
-    return response?.menu ? response : response?.data ? response.data : response;
   }
 
-  private processMenuData(menuData: any): void {
+  private processMenuData(menuData: any, preserveSelection: boolean = false): void {
+    const prevCuisine = this.activeCuisine;
+    const prevCategory = this.activeCategory;
+    const prevVeg = this.activeVegFilter;
+
+    this.menuCourseCuisineList = JSON.parse(JSON.stringify(this.rawCuisineList));
 
     setTimeout(() => {
       const isTableSet = sessionStorage.getItem('tableSet') === '1' || sessionStorage.getItem('isCap') === 'true';
       this.showMenu = isTableSet || this.sharedService.getShowMenuFlagData();
       this.showCourse = isTableSet || this.sharedService.getShowMenuFlagData();
 
-      this.sharedService.getShowMenuFlagDataObservable().subscribe((data) => {
-        this.showMenu = data;
-        this.showCourse = data;
-      })
-    })
+      if (!this.menuFlagBound) {
+        this.menuFlagBound = true;
+        this.sharedService.getShowMenuFlagDataObservable()
+          .pipe(takeUntil(this.destroy$))
+          .subscribe((data) => {
+            this.showMenu = data;
+            this.showCourse = data;
+          });
+      }
+    });
 
-      setTimeout(() => {
-      const loadEvent = new Event('load');
-      window.dispatchEvent(loadEvent);
-      this.triggerScrollHintNudge();
-      this.openChefSplPopup();
+    setTimeout(() => {
+      if (!this.destroy$.closed) {
+        this.triggerScrollHintNudge();
+        this.openChefSplPopup();
+      }
     }, 20);
 
 
@@ -618,8 +582,17 @@ onFlavourChange() {
     }
 
     // Initialize our new filtering variables (Default to first cuisine instead of 'all')
-    this.activeVegFilter = 'all';
-    if (this.menuCourseCuisineList.cuisines && this.menuCourseCuisineList.cuisines.length > 0) {
+    this.activeVegFilter = preserveSelection ? prevVeg : 'all';
+    if (
+      preserveSelection &&
+      prevCuisine !== 'all' &&
+      this.menuCourseCuisineList.cuisines?.some((c: any) => c.cuisine.type === prevCuisine)
+    ) {
+      this.selectCuisine(prevCuisine);
+      if (prevCategory !== 'all' && this.filteredMenuCourseList.some((c: any) => c.type === prevCategory)) {
+        this.selectCategory(prevCategory);
+      }
+    } else if (this.menuCourseCuisineList.cuisines && this.menuCourseCuisineList.cuisines.length > 0) {
       this.selectCuisine(this.menuCourseCuisineList.cuisines[0].cuisine.type);
     } else {
       this.activeCuisine = 'all';

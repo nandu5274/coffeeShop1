@@ -5,7 +5,6 @@ import { Router } from '@angular/router';
 import { GraphqlService } from '../service/graphql.service';
 import { ResponseDto } from '../dtos/responseDto';
 import { DropboxService } from '../service/dropbox.service';
-import * as Papa from 'papaparse';
 import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { CustomerService } from '../service/customer.service';
@@ -519,20 +518,21 @@ export class ItemsCartComponent implements OnInit, OnDestroy {
       }
     });
   }
-  objectsToCsv(objects: any[]): string {
-    const csv = Papa.unparse(objects);
-    return csv;
+  async objectsToCsv(objects: any[]): Promise<string> {
+    const PapaModule: any = await import('papaparse');
+    const PapaLib = PapaModule.default || PapaModule;
+    return PapaLib.unparse(objects);
   }
-  generateAndUploadCSV(csvOrderTableData: any, csvOrderItemsTableData:any) {
+  async generateAndUploadCSV(csvOrderTableData: any, csvOrderItemsTableData:any) {
     const currentDate = new Date();  
     const formattedDate = this.datePipe.transform(currentDate, 'yyyy_MM_dd_HH_mm_ss');
     const DateFolder = this.datePipe.transform(currentDate, 'yyyy_MM_dd');
     console.log("formattedDate", formattedDate);
-    const orderTableCsvData = this.objectsToCsv([csvOrderTableData]);
+    const orderTableCsvData = await this.objectsToCsv([csvOrderTableData]);
     const orderTableFilePath = '/orders/current_orders/orders/'+'order_'+formattedDate+'.csv'; // Replace with your desired Dropbox path
 
 
-    const orderItemTableCsvData = this.objectsToCsv(csvOrderItemsTableData);
+    const orderItemTableCsvData = await this.objectsToCsv(csvOrderItemsTableData);
     const orderItemTableFilePath = '/orders/current_orders/order_items/'+'order_items_'+formattedDate+'.csv'; // Replace with your desired Dropbox path
  
 
@@ -550,12 +550,12 @@ export class ItemsCartComponent implements OnInit, OnDestroy {
   }
 
 
-  generateAndUploadToApprovalWaiting(csvOrderTableData:any, orderItemTableDataList:any, id:any, order_ref_id:any){
+  async generateAndUploadToApprovalWaiting(csvOrderTableData:any, orderItemTableDataList:any, id:any, order_ref_id:any){
     const orderTableFilePath = '/orders/approval_waiting_orders/'+'order_'+id+'_order_ref_'+order_ref_id+'.csv';
     csvOrderTableData.id = id;
     csvOrderTableData.order_created_time=this.sharedService.updateCurrentDateTimeInIST()
-    const csvOrderTableDataCsv = this.objectsToCsv2([csvOrderTableData]);
-    const orderItemTableDataListCsv = this.objectsToCsv2(orderItemTableDataList);
+    const csvOrderTableDataCsv = await this.objectsToCsv2([csvOrderTableData]);
+    const orderItemTableDataListCsv = await this.objectsToCsv2(orderItemTableDataList);
     const orderTableCsvData  = csvOrderTableDataCsv +"\n" +orderItemTableDataListCsv
 
     const handleDropboxSuccess = (response: any) => {
@@ -614,11 +614,12 @@ export class ItemsCartComponent implements OnInit, OnDestroy {
       console.error(error);
     });
   }
-  objectsToCsv2(objects: any[]): string {
-    const csv = Papa.unparse(objects, {
+  async objectsToCsv2(objects: any[]): Promise<string> {
+    const PapaModule: any = await import('papaparse');
+    const PapaLib = PapaModule.default || PapaModule;
+    return PapaLib.unparse(objects, {
       header: true
     });
-    return csv;
   }
   isCommentModalOpen: boolean = false;  // To toggle modal visibility
   commentText: string = '';  

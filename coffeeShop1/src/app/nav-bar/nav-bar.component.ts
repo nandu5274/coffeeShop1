@@ -6,7 +6,6 @@ import { SELF_ORDERING_ENABLED } from '../common/constanst';
 import { isCustomerDeliveryUrl } from '../common/delivery.utils';
 import { DeliveryLocationService } from '../service/delivery-location.service';
 import { SharedService } from '../service/shared-service';
-import { WebSocketService } from '../service/WebSocket.service';
 
 @Component({
   selector: 'app-nav-bar',
@@ -27,7 +26,6 @@ constructor(
   private route: ActivatedRoute,
   private sharedService: SharedService,
   private deliveryLocation: DeliveryLocationService,
-  private webSocketService: WebSocketService,
   private cdr: ChangeDetectorRef
 ) {}
 
@@ -55,6 +53,7 @@ subheaderScrolled = false;
 deliveryAddressShort = '';
 deliveryAddressText = '';
 private subs: Subscription[] = [];
+private tableSessionTimer: ReturnType<typeof setTimeout> | null = null;
 
 ngOnInit(){
   const savedFontSize = localStorage.getItem('app-font-size-percent');
@@ -81,27 +80,25 @@ ngOnInit(){
   }
   this.refreshCartIconVisibility();
   this.previousUrl = sessionStorage.getItem("previousUrl");
- // this.loadScript("assets/js/main.js");
 
- setTimeout(() => {
-  sessionStorage.removeItem('table');
-  sessionStorage.removeItem('tablePlace');
-  sessionStorage.removeItem('tableSet');
-  if (sessionStorage.getItem('order_mode') === 'self') {
-    sessionStorage.removeItem('order_mode');
-  }
-  this.showMenu =false;
-  this.sharedService.setShowMenuFlag(false);
-  const currentUrl =  this.router.url;
- console.log('Current URL:', currentUrl);
- if(currentUrl.includes('menu'))
- {
-  this.navigateToMenu('hero');
+ if (sessionStorage.getItem('tableSet') === '1') {
+   this.tableSessionTimer = setTimeout(() => {
+    sessionStorage.removeItem('table');
+    sessionStorage.removeItem('tablePlace');
+    sessionStorage.removeItem('tableSet');
+    if (sessionStorage.getItem('order_mode') === 'self') {
+      sessionStorage.removeItem('order_mode');
+    }
+    this.showMenu = false;
+    this.sharedService.setShowMenuFlag(false);
+    const currentPath = (this.router.url || '').split('?')[0].split('#')[0];
+    if (currentPath === '/menu') {
+      this.navigateToMenu('hero');
+    }
+  }, 20 * 60 * 1000);  // 20 minutes in milliseconds
  }
-}, 20 * 60 * 1000);  // 20 minutes in milliseconds
 
- this.route.queryParams.subscribe((queryParams: any) => {
-  this.showSpinner = true
+ this.subs.push(this.route.queryParams.subscribe((queryParams: any) => {
   const tableParam = queryParams['table'] ?? queryParams['table_no'];
   const placeParam = queryParams['tablePlace'] ?? queryParams['table_place'];
   const isCapParam = queryParams['isCap'] ?? queryParams['cap'];
@@ -163,17 +160,9 @@ ngOnInit(){
     this.showMenu = false;
   }
   this.refreshCartIconVisibility();
-  this.showSpinner = false
-});
+  this.showSpinner = false;
+}));
 
-
-this.webSocketService.getMessageSubject().subscribe((event) => {
-  // Handle incoming WebSocket messages here
-  const message = event.data;
-  this.triggerPopupMessage(message)
-  console.log("message", message)
-
-});
 let localStorageData = sessionStorage.getItem("is_login");
 
 
@@ -198,11 +187,10 @@ if (localStorageData) {
 }
 }
 
-this.sharedService.getOpenCustomerLoginObservable().subscribe(() => {
-  this.openCustomerLoginModal();
-});
-
 this.subs.push(
+  this.sharedService.getOpenCustomerLoginObservable().subscribe(() => {
+    this.openCustomerLoginModal();
+  }),
   this.sharedService.getOpenCartObservable().subscribe(() => {
     if (!this.showModal) {
       this.toggleModal();
@@ -234,25 +222,31 @@ this.subs.push(
 }
 
 ngOnDestroy(): void {
+  if (this.tableSessionTimer) {
+    clearTimeout(this.tableSessionTimer);
+    this.tableSessionTimer = null;
+  }
   this.subs.forEach((s) => s.unsubscribe());
   document.body.classList.remove('has-delivery-subheader');
 }
 
 refreshCartIconVisibility(): void {
+  const path = (this.router.url || '').split('?')[0].split('#')[0];
   const deliveryMode = sessionStorage.getItem('order_mode') === 'delivery';
   const onDeliveryFlow =
     deliveryMode ||
     isCustomerDeliveryUrl(this.router.url) ||
-    this.router.url.includes('/menu');
+    path === '/menu';
   this.showCartIcon = !!(this.cartCount > 0 && (this.showMenu || onDeliveryFlow));
 }
 
 refreshDeliveryLocChip(): void {
+  const path = (this.router.url || '').split('?')[0].split('#')[0];
   const deliveryMode = sessionStorage.getItem('order_mode') === 'delivery';
   const onDeliveryFlow =
     deliveryMode ||
     isCustomerDeliveryUrl(this.router.url) ||
-    (this.router.url.includes('/menu') && deliveryMode);
+    (path === '/menu' && deliveryMode);
   const loggedIn = sessionStorage.getItem('is_login') === 'true';
   const sel = this.deliveryLocation.getSelected();
   this.showDeliveryLoc = !!(loggedIn && onDeliveryFlow);

@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, OnInit } from '@angular/core';
+import { AfterViewInit, Component, OnDestroy, OnInit } from '@angular/core';
 import { Location } from '@angular/common';
 import { SharedService } from '../service/shared-service';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -7,15 +7,13 @@ import { HasuraApiService } from '../service/hasura.api.service';
 import { BookingForm } from '../dtos/bookingForm';
 import { HttpClient } from '@angular/common/http';
 import { NgForm } from '@angular/forms';
-import emailjs from '@emailjs/browser';
+import { Subject, takeUntil } from 'rxjs';
 import {
   DELIVERY_HOME_BUTTON_ENABLED,
   EMAILJS_SERVICE_ID,
   EMAILJS_TEMPLATE_ID,
   EMAILJS_PUBLIC_KEY,
-  CAFE_RECEIVING_EMAIL,
-  TELEGRAM_BOT_TOKEN,
-  TELEGRAM_CHAT_ID
+  CAFE_RECEIVING_EMAIL
 } from '../common/constanst';
 
 @Component({
@@ -23,9 +21,10 @@ import {
   templateUrl: './home-page.component.html',
   styleUrls: ['./home-page.component.scss']
 })
-export class HomePageComponent implements OnInit, AfterViewInit {
+export class HomePageComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private hasReloaded = false;
+  private destroy$ = new Subject<void>();
   readonly deliveryHomeButtonEnabled = DELIVERY_HOME_BUTTON_ENABLED;
   readonly cafeEmail = CAFE_RECEIVING_EMAIL;
 
@@ -44,13 +43,9 @@ export class HomePageComponent implements OnInit, AfterViewInit {
   ) { }
 
   showMenu:any = this.sharedService.getShowMenuFlagData();
-  showSpinner:any = true;
+  showSpinner:any = false;
   ngOnInit() {
-    setTimeout(() => {
-      this.showSpinner = false;
-    }, 1000);
-
-    this.route.fragment.subscribe((fragment) => {
+    this.route.fragment.pipe(takeUntil(this.destroy$)).subscribe((fragment) => {
       if (fragment) {
         this.scrollToFragment(fragment);
       }
@@ -58,17 +53,22 @@ export class HomePageComponent implements OnInit, AfterViewInit {
   }
 
   ngAfterViewInit() {
-    setTimeout(() => {
-      this.showMenu = this.sharedService.getShowMenuFlagData();
-  
-      this.sharedService.getShowMenuFlagDataObservable().subscribe((data) => {
+    this.showMenu = this.sharedService.getShowMenuFlagData();
+
+    this.sharedService.getShowMenuFlagDataObservable()
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((data) => {
         this.showMenu = data;
       });
 
-      if (this.route.snapshot.fragment) {
-        this.scrollToFragment(this.route.snapshot.fragment);
-      }
-    }, 150);
+    if (this.route.snapshot.fragment) {
+      this.scrollToFragment(this.route.snapshot.fragment);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 
   private scrollToFragment(fragment: string) {
@@ -229,23 +229,27 @@ export class HomePageComponent implements OnInit, AfterViewInit {
       });
     }
 
-    // 3. EmailJS Dispatch if configured
+    // 3. EmailJS Dispatch if configured (lazy-loaded only when enabled)
     if (EMAILJS_SERVICE_ID && EMAILJS_TEMPLATE_ID && EMAILJS_PUBLIC_KEY) {
-      emailjs.send(
-        EMAILJS_SERVICE_ID,
-        EMAILJS_TEMPLATE_ID,
-        {
-          from_name: payload.name,
-          from_email: payload.email,
-          phone: payload.phone,
-          booking_date: payload.date,
-          booking_time: payload.time,
-          people_count: payload.people,
-          message: payload.message,
-          to_email: CAFE_RECEIVING_EMAIL
-        },
-        EMAILJS_PUBLIC_KEY
-      ).catch((err) => console.warn('EmailJS error:', err));
+      import('@emailjs/browser')
+        .then(({ default: emailjs }) =>
+          emailjs.send(
+            EMAILJS_SERVICE_ID,
+            EMAILJS_TEMPLATE_ID,
+            {
+              from_name: payload.name,
+              from_email: payload.email,
+              phone: payload.phone,
+              booking_date: payload.date,
+              booking_time: payload.time,
+              people_count: payload.people,
+              message: payload.message,
+              to_email: CAFE_RECEIVING_EMAIL
+            },
+            EMAILJS_PUBLIC_KEY
+          )
+        )
+        .catch((err) => console.warn('EmailJS error:', err));
     }
 
     // Complete loading state & display success feedback

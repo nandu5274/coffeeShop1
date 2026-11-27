@@ -1,16 +1,39 @@
 import { Injectable } from '@angular/core';
-import { Dropbox } from 'dropbox';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import * as Papa from 'papaparse';
-import { Observable } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { DROPBOX_APPKEY, DROPBOX_APPSECRATE, DROPBOX_REFRESH_TOKEN } from '../common/constanst';
 @Injectable({
   providedIn: 'root',
 })
 export class DropboxService {
-  private dbx!: Dropbox;
-  constructor(private http: HttpClient) {
-    this.exchangeAuthorizationCodeForAccessToken();
+  private dbx: any;
+  private dropboxCtor: any = null;
+  private tokenPromise: Promise<string> | null = null;
+  constructor(private http: HttpClient) {}
+
+  private async getDropboxCtor(): Promise<any> {
+    if (!this.dropboxCtor) {
+      const mod: any = await import('dropbox');
+      this.dropboxCtor = mod.Dropbox || mod.default?.Dropbox || mod.default;
+    }
+    return this.dropboxCtor;
+  }
+
+  private async ensureAccessToken(): Promise<string> {
+    const existing = sessionStorage.getItem('access_token');
+    if (existing) {
+      return existing;
+    }
+    return this.exchangeAuthorizationCodeForAccessToken();
+  }
+
+  private async getDropboxClient(): Promise<any> {
+    const [DropboxCtor, accessToken] = await Promise.all([
+      this.getDropboxCtor(),
+      this.ensureAccessToken(),
+    ]);
+    this.dbx = new DropboxCtor({ accessToken });
+    return this.dbx;
   }
 
   // uploadFile(filePath: string, fileContent: string) {
@@ -79,26 +102,38 @@ export class DropboxService {
   // }
 
 
-  exchangeAuthorizationCodeForAccessToken() {
+  exchangeAuthorizationCodeForAccessToken(): Promise<string> {
+    if (this.tokenPromise) {
+      return this.tokenPromise;
+    }
     const dropboxAppKey = DROPBOX_APPKEY;
     const dropboxAppSecret = DROPBOX_APPSECRATE;
-  
+
     const headers = new HttpHeaders({
       'Content-Type': 'application/x-www-form-urlencoded',
     });
-  
+
     const params = new HttpParams()
       .set('refresh_token', DROPBOX_REFRESH_TOKEN)
       .set('grant_type', 'refresh_token')
       .set('client_id', dropboxAppKey)
-      .set('client_secret', dropboxAppSecret)
-  
-    this.http.post('https://api.dropboxapi.com/oauth2/token', params, { headers })
-      .subscribe((response: any) => {
-        const accessToken = response.access_token;
-        sessionStorage.setItem('access_token', accessToken)
-        // Store the access token securely and use it for API calls
+      .set('client_secret', dropboxAppSecret);
+
+    this.tokenPromise = firstValueFrom(
+      this.http.post('https://api.dropboxapi.com/oauth2/token', params, { headers })
+    )
+      .then((response: any) => {
+        const accessToken = response?.access_token || '';
+        if (accessToken) {
+          sessionStorage.setItem('access_token', accessToken);
+        }
+        return accessToken;
+      })
+      .finally(() => {
+        this.tokenPromise = null;
       });
+
+    return this.tokenPromise;
   }
 
   // async moveFile(fromPath: string, toPath: string) {
@@ -115,19 +150,19 @@ export class DropboxService {
 
 
   async copyFileToMultiplePaths(sourcePath:any, destinationPaths:any) {
-   
+    const dbx = await this.getDropboxClient();
     let status: any[] = []
     // Iterate through the destination paths and use the Dropbox SDK to copy the file to each path
     destinationPaths.forEach((destinationPath: any) => {
-      this.dbx.filesCopyV2({
+      dbx.filesCopyV2({
         from_path: sourcePath,
         to_path: destinationPath,
       })
-      .then(response => {
+      .then((response: any) => {
         status.push("success")
         console.log('File copied successfully to', destinationPath, ':', response);
       })
-      .catch(error => {
+      .catch((error: any) => {
         console.error('Error copying file to', destinationPath, ':', error);
         if (error.status === 409) {
           status.push("success")
@@ -145,13 +180,12 @@ export class DropboxService {
 
 
   async  copyFileWithRetry(sourcePath:any, destinationPath:any) {
-
-  
+    const dbx = await this.getDropboxClient();
     let retries = 0; 
     let status: (string | Promise<void>)[] = []
     while (retries < 2) {
       try {
-        await this.dbx.filesCopyV2({ from_path: sourcePath, to_path: destinationPath });
+        await dbx.filesCopyV2({ from_path: sourcePath, to_path: destinationPath });
         console.log('File copied successfully.');
         status.push("success")
         break; // Exit the loop on success
@@ -181,8 +215,8 @@ export class DropboxService {
     let lastError: any;
     while (retries < maxRetries) {
       try {
-        this.dbx = new Dropbox({ accessToken: sessionStorage.getItem('access_token')!})
-        response = await this.dbx.filesUpload({
+        const dbx = await this.getDropboxClient();
+        response = await dbx.filesUpload({
           path: filePath,
           contents: fileContent,
           mode: { '.tag': 'add' },
@@ -217,8 +251,8 @@ export class DropboxService {
     let lastError: any;
     while (retries < maxRetries) {
       try {
-        this.dbx = new Dropbox({ accessToken: sessionStorage.getItem('access_token')!})
-        response = this.dbx.filesUpload({
+        const dbx = await this.getDropboxClient();
+        response = await dbx.filesUpload({
           path: filePath,
           contents: fileContent,
           mode: { '.tag': 'overwrite' }, // Overwrite the file
@@ -265,7 +299,7 @@ export class DropboxService {
         // return response.result.entries; // Exit the function if the upload is successful
 
 
-      this.dbx = new Dropbox({ accessToken: sessionStorage.getItem('access_token')! });
+      const dbx = await this.getDropboxClient();
       const reloadCountCon = sessionStorage.getItem('recursive');
       let recursive = false;
       if(reloadCountCon=="true")
@@ -274,13 +308,13 @@ export class DropboxService {
       }
         
     
-            let result = await this.dbx.filesListFolder({ path: folderPath, recursive: recursive,  include_deleted:false, limit:100,
+            let result = await dbx.filesListFolder({ path: folderPath, recursive: recursive,  include_deleted:false, limit:100,
               include_media_info:false});
             const entries: any[] = [];
             while (true) {
                 entries.push(...result.result.entries);
                 if (!result.result.has_more) break; // Exit loop if no more entries
-                result = await this.dbx.filesListFolderContinue({ cursor: result.result.cursor });
+                result = await dbx.filesListFolderContinue({ cursor: result.result.cursor });
             }
 
             console.log(`getFilesInFolder successfully: ${folderPath}`);
@@ -323,8 +357,8 @@ export class DropboxService {
     let retryDelay = 1000
     while (retries < maxRetries) {
       try {
-        this.dbx = new Dropbox({ accessToken: sessionStorage.getItem('access_token')!})
-        response =  await this.dbx.filesDownload({ path: filePath });
+        const dbx = await this.getDropboxClient();
+        response =  await dbx.filesDownload({ path: filePath });
         console.log(`filesDownload successfully: ${filePath}`);
         return  response.result; // Exit the function if the upload is successful
       } catch (error:any) {
@@ -358,8 +392,8 @@ export class DropboxService {
     let lastError: any;
     while (retries < maxRetries) {
       try {
-        this.dbx = new Dropbox({ accessToken: sessionStorage.getItem('access_token')!})
-        response = await this.dbx.filesCopyV2({
+        const dbx = await this.getDropboxClient();
+        response = await dbx.filesCopyV2({
           from_path: sourcePath,
           to_path: destinationPath,
         })
@@ -389,7 +423,6 @@ export class DropboxService {
 
 
   async moveFile(fromPath: string, toPath: string) {
-    this.dbx = new Dropbox({ accessToken: sessionStorage.getItem('access_token')!})
     let retries = 0;
     const maxRetries = 4
     let response;
@@ -397,7 +430,8 @@ export class DropboxService {
     let lastError: any;
     while (retries < maxRetries) {
       try {
-        response =     await this.dbx.filesMoveV2({
+        const dbx = await this.getDropboxClient();
+        response =     await dbx.filesMoveV2({
           from_path: fromPath,
           to_path: toPath,
         });
@@ -425,7 +459,6 @@ export class DropboxService {
  
 
   async deleteFile(filePaths: string[]) {
-    this.dbx = new Dropbox({ accessToken: sessionStorage.getItem('access_token')!})
     let retries = 0;
     const maxRetries = 4
     let response;
@@ -433,9 +466,10 @@ export class DropboxService {
     let lastError: any;
     while (retries < maxRetries) {
       try {
+        const dbx = await this.getDropboxClient();
         const entries = filePaths.map((path) => ({ path }));
 
-      const response = await this.dbx.filesDeleteBatch({ entries });
+      const response = await dbx.filesDeleteBatch({ entries });
         console.log('File deleted successfully:', response);
         return  response;
         // Exit the function if the upload is successful

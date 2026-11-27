@@ -1,0 +1,44 @@
+<section class="not-found-page" aria-labelledby="not-found-heading">
+  <div class="ambient-glow ambient-glow-left" aria-hidden="true"></div>
+  <div class="ambient-glow ambient-glow-right" aria-hidden="true"></div>
+
+  <div class="container">
+    <div class="not-found-card">
+      <div class="kubera-logo-wrap">
+        <img
+          src="assets/img/logo.png"
+          alt="Cafe Kubera"
+          class="kubera-logo"
+          width="116"
+          height="116"
+          decoding="async"
+        />
+      </div>
+
+      <p class="eyebrow">Cafe Kubera</p>
+      <div class="error-code" aria-hidden="true">404</div>
+      <h1 id="not-found-heading" class="error-title">Page Not Found</h1>
+
+      <p class="error-message">
+        Looks like this table or link has moved. We couldn't find the page you requested.
+      </p>
+
+      <div class="path-pill" *ngIf="requestedPath && requestedPath !== '/404'" [title]="requestedPath">
+        <span class="path-label">Requested URL:</span>
+        <code>{{ requestedPath }}</code>
+      </div>
+
+      <div class="action-row">
+        <a routerLink="/" class="btn-primary-gold">
+          Go to Home
+        </a>
+        <a routerLink="/dmenu" class="btn-outline-gold">
+          View Menu
+        </a>
+        <button type="button" class="btn-ghost" (click)="goBack()">
+          Go Back
+        </button>
+      </div>
+    </div>
+  </div>
+</section>

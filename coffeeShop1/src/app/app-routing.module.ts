@@ -1,12 +1,15 @@
 import { NgModule } from '@angular/core';
-import { PreloadAllModules, RouterModule, Routes } from '@angular/router';
+import { RouterModule, Routes } from '@angular/router';
 import { HomePageComponent } from './home-page/home-page.component';
 import { ItemsMenuComponent } from './items-menu/items-menu.component';
-import { DmenuComponent } from './dmenu/dmenu.component';
 
 const routes: Routes = [
   { path: '', component: HomePageComponent },
-  { path: 'dmenu', component: DmenuComponent },
+  {
+    path: 'dmenu',
+    loadChildren: () => import('./dmenu/dmenu.module').then((m) => m.DmenuModule)
+  },
+  { path: 'd-menu', redirectTo: 'dmenu', pathMatch: 'full' },
   { path: 'menu', component: ItemsMenuComponent, data: { fragment: 'menu' } },
   {
     path: 'health',
@@ -80,13 +83,22 @@ const routes: Routes = [
     path: 'delivery-agent',
     loadChildren: () =>
       import('./delivery-agent/delivery-agent.module').then((m) => m.DeliveryAgentModule)
+  },
+  {
+    path: '404',
+    loadComponent: () => import('./not-found/not-found.component').then((m) => m.NotFoundComponent),
+    data: { isNotFound: true }
+  },
+  {
+    path: '**',
+    loadComponent: () => import('./not-found/not-found.component').then((m) => m.NotFoundComponent),
+    data: { isNotFound: true }
   }
 ];
 
 @NgModule({
   imports: [
     RouterModule.forRoot(routes, {
-      preloadingStrategy: PreloadAllModules,
       anchorScrolling: 'enabled',
       scrollPositionRestoration: 'enabled'
     })

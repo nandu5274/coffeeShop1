@@ -83,14 +83,6 @@
   </div>
 
 
-  <div class="container" #container style="z-index:999;max-height: 1em;">
-
-
-    <!-- <div class="heart" *ngFor="let heart of hearts; let i = index" [style.left.px]="heart.left" [style.animation-duration.s]="heart.duration"></div> -->
-  </div>
-
-
-
   <app-nav-bar *ngIf="!hideMarketingShell"></app-nav-bar>
   <!-- floating-bell.component.html -->
   <div class="floating-bell" *ngIf="!hideCallWaiter" (click)="openFloatingBellPopup()">
@@ -99,7 +91,6 @@
       Call Waiter
     </span>
   </div>
-
 
   <!-- Popup Content -->
   <div class="notification-popup" *ngIf="isPopupOpen && !hideCallWaiter">
@@ -119,7 +110,6 @@
       <!-- Input for message  -->
       <label class="popup-label" for="message">Message (optional):</label>
       <input class="popup-input" id="message" type="text" [(ngModel)]="message" placeholder="e.g. Need extra water" />
-
 
       <!-- Button section -->
       <div class="popup-button-group">
