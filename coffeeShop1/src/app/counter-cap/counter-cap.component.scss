@@ -682,7 +682,7 @@ transform: translateX(0);
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 9999;
+  z-index: 120000 !important;
 }
 
 .loading-text {
@@ -952,5 +952,68 @@ transform: translateX(0);
   50% {
     box-shadow: 0 0 0 6px rgba(205, 164, 94, 0);
   }
+}
+
+/* Order Details spinning wheel & refresh indicator */
+.order-details-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: large;
+  background-color: #d49b3b;
+  color: #11100e;
+  border: none;
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-weight: 600;
+  cursor: pointer;
+
+  .spin {
+    display: inline-block;
+    animation: spin 0.85s linear infinite;
+  }
+
+  &:disabled {
+    opacity: 0.78;
+    cursor: wait;
+  }
+}
+
+.order-details-body-shell {
+  position: relative;
+  min-height: 140px;
+}
+
+.order-details-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  background: rgba(6, 5, 4, 0.78);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.order-details-spinner-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 24px;
+  border-radius: 14px;
+  background: rgba(20, 16, 11, 0.95);
+  border: 1px solid rgba(212, 155, 59, 0.5);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+}
+
+.order-details-spinner-text {
+  color: #f5c842;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: center;
 }
 

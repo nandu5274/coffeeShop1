@@ -662,8 +662,9 @@
       <div class="cart-header-title">
         <i class="bi bi-receipt-cutoff text-gold"></i>
         <span>Order Details</span>
-        <button type="button" class="btn-glass-gold btn-refresh-sm" (click)="refreshOrderStatus()" title="Refresh orders">
-          <i class="bi bi-arrow-clockwise" [class.spin]="showSpinner"></i> Refresh
+        <button type="button" class="btn-glass-gold btn-refresh-sm" (click)="refreshOrderStatus()" [disabled]="isRefreshingOrderDetails" title="Refresh orders">
+          <i class="bi bi-arrow-clockwise" [class.spin]="showSpinner || isRefreshingOrderDetails"></i>
+          {{ isRefreshingOrderDetails ? 'Refreshing...' : 'Refresh' }}
         </button>
       </div>
 
@@ -744,9 +745,24 @@
   </div>
 
   <!-- Scrollable Orders List Content -->
-  <div class="drawer-content-section">
-    <!-- Empty State -->
-    <div class="drawer-empty-state" *ngIf="filteredOrderItemsStatusList.length === 0">
+  <div class="drawer-body-shell">
+    <div
+      class="drawer-loading-overlay"
+      *ngIf="isRefreshingOrderDetails || (showSpinner && showOrderModal)"
+      role="status"
+      aria-live="polite"
+    >
+      <div class="drawer-spinner-card">
+        <div class="drawer-spinner-wheel"></div>
+        <span class="drawer-spinner-label">
+          {{ isRefreshingOrderDetails ? 'Refreshing Order Details...' : 'Updating Order Details...' }}
+        </span>
+      </div>
+    </div>
+
+    <div class="drawer-content-section">
+      <!-- Empty State -->
+      <div class="drawer-empty-state" *ngIf="filteredOrderItemsStatusList.length === 0">
       <div class="empty-icon-wrap">
         <i class="bi" [ngClass]="(orderDetailsSearchQuery || orderDetailsStatusFilter !== 'ALL') ? 'bi-search' : 'bi-inbox'"></i>
       </div>
@@ -774,8 +790,10 @@
           type="button"
           class="btn-glass-gold"
           (click)="refreshOrderStatus()"
+          [disabled]="isRefreshingOrderDetails"
         >
-          <i class="bi bi-arrow-clockwise me-1"></i> Refresh Orders
+          <i class="bi bi-arrow-clockwise me-1" [class.spin]="showSpinner || isRefreshingOrderDetails"></i>
+          {{ isRefreshingOrderDetails ? 'Refreshing...' : 'Refresh Orders' }}
         </button>
       </div>
     </div>
@@ -873,6 +891,7 @@
           </tbody>
         </table>
       </div>
+    </div>
     </div>
   </div>
 </div>

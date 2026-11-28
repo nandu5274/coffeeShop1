@@ -28,6 +28,7 @@ export class CounterCapComponent implements AfterViewInit {
   loggedIn: any = false;
   pageType: any = "cap";
   showSpinner: Boolean = false;
+  isRefreshingOrderDetails: boolean = false;
   showMenuOrderModal: Boolean = false;
   approvedShowSpinner: Boolean = false;
   showCheckOutModal: Boolean = false;
@@ -656,9 +657,21 @@ export class CounterCapComponent implements AfterViewInit {
     console.log(yourMap);
   }
   refreshOrderStatus() {
-    this.showSpinner = true
-    this.getOrderItemStatus(this.ApprovedOrderList)
+    if (this.isRefreshingOrderDetails) {
+      return;
+    }
+    const refreshStartedAt = Date.now();
+    this.isRefreshingOrderDetails = true;
+    this.cdr.detectChanges();
 
+    this.getOrderItemStatus(this.ApprovedOrderList, () => {
+      const elapsed = Date.now() - refreshStartedAt;
+      const remaining = Math.max(0, 350 - elapsed);
+      setTimeout(() => {
+        this.isRefreshingOrderDetails = false;
+        this.cdr.detectChanges();
+      }, remaining);
+    }, false);
   }
 
   refreshApprovedOrder() {
@@ -849,9 +862,11 @@ export class CounterCapComponent implements AfterViewInit {
     this.iskotPopupOpen = false;
   }
 
-  getOrderItemStatus(apporvedList: any) {
+  getOrderItemStatus(apporvedList: any, onComplete?: () => void, showGlobalSpinner: boolean = true) {
     if (apporvedList.length > 0) {
-      this.showSpinner = true;
+      if (showGlobalSpinner) {
+        this.showSpinner = true;
+      }
       let orderIds = apporvedList.map((item: any) => item.order.id);
       this.graphqlService.getOrderItemsByOrderID(orderIds).subscribe(
         (result) => {
@@ -866,11 +881,25 @@ export class CounterCapComponent implements AfterViewInit {
 
           });
           console.log(result.data); // This will contain the data you queried
-          this.showSpinner = false;
+          if (showGlobalSpinner) {
+            this.showSpinner = false;
+          }
+          if (onComplete) {
+            onComplete();
+          } else {
+            this.cdr.detectChanges();
+          }
         },
         (error) => {
           console.error('Error fetching data:', error);
-          this.showSpinner = false;
+          if (showGlobalSpinner) {
+            this.showSpinner = false;
+          }
+          if (onComplete) {
+            onComplete();
+          } else {
+            this.cdr.detectChanges();
+          }
         }
 
 
@@ -878,6 +907,14 @@ export class CounterCapComponent implements AfterViewInit {
       );
     } else {
       this.orderItemsStatusList = [];
+      if (showGlobalSpinner) {
+        this.showSpinner = false;
+      }
+      if (onComplete) {
+        onComplete();
+      } else {
+        this.cdr.detectChanges();
+      }
     }
   }
 

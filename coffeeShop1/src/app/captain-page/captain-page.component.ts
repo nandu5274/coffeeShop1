@@ -37,6 +37,7 @@ export class CaptainPageComponent implements AfterViewInit {
   loggedIn: any = false;
   pageType: any = "cap";
   showSpinner: Boolean = false;
+  isRefreshingOrderDetails: boolean = false;
   showMenuOrderModal: Boolean = false;
   approvedShowSpinner: Boolean = false;
   showCheckOutModal: Boolean = false;
@@ -454,7 +455,7 @@ export class CaptainPageComponent implements AfterViewInit {
 
 
   isSyncingActiveOrders = false;
-  syncActiveOrdersDb(callback?: () => void) {
+  syncActiveOrdersDb(callback?: () => void, forceRefreshItems: boolean = false) {
     if (this.isSyncingActiveOrders) {
       if (callback) callback();
       return;
@@ -500,7 +501,7 @@ export class CaptainPageComponent implements AfterViewInit {
               }
             } else {
               const existing = this.ApprovedOrderList.find(item => item?.order && Number(item.order.id) === id);
-              if (!existing || !existing.order || existing.order.order_status !== status) {
+              if (forceRefreshItems || !existing || !existing.order || existing.order.order_status !== status) {
                 idsToFetch.push(id);
               }
             }
@@ -529,6 +530,7 @@ export class CaptainPageComponent implements AfterViewInit {
                 try {
                   const detailedOrders = detailsResult.data?.kubera_order || [];
                   detailedOrders.forEach((dbOrder: any) => {
+                    const prevOrder = this.ApprovedOrderList.find(o => o?.order && Number(o.order.id) === Number(dbOrder.id));
                     let order: SingleFileOrderDto = new SingleFileOrderDto();
                     order.order = {
                       id: dbOrder.id,
@@ -543,7 +545,7 @@ export class CaptainPageComponent implements AfterViewInit {
                       comments: dbOrder.comments,
                       customer_number: dbOrder.customer_number,
                       order_created_time: this.convertToIST(dbOrder.created_at),
-                      isExpanded: false
+                      isExpanded: Boolean(prevOrder?.order?.isExpanded)
                     };
                     order.orderItems = (dbOrder.order_items || []).map((item: any) => ({
                       id: item.id,
@@ -954,7 +956,7 @@ export class CaptainPageComponent implements AfterViewInit {
     this.approvedShowSpinner = true;
     this.syncActiveOrdersDb(() => {
       this.approvedShowSpinner = false;
-    });
+    }, true);
   }
 
   async getUpdatedApprovedOrdersDb() {
@@ -1071,18 +1073,39 @@ export class CaptainPageComponent implements AfterViewInit {
     void this.refreshDeliveryPaymentStatuses(combined);
   }
   refreshOrderStatus() {
+    if (this.isRefreshingOrderDetails) {
+      return;
+    }
+    const refreshStartedAt = Date.now();
     this.showSpinner = true;
+    this.isRefreshingOrderDetails = true;
+    this.cdr.detectChanges();
+
+    const finishRefresh = () => {
+      const elapsed = Date.now() - refreshStartedAt;
+      const remaining = Math.max(0, 350 - elapsed);
+      setTimeout(() => {
+        this.showSpinner = false;
+        this.isRefreshingOrderDetails = false;
+        this.cdr.detectChanges();
+      }, remaining);
+    };
+
     if (USE_DATABASE) {
       this.syncActiveOrdersDb(() => {
-        this.getOrderItemStatus(this.ApprovedOrderList);
-        this.showSpinner = false;
-        this.cdr.detectChanges();
-      });
+        finishRefresh();
+      }, true);
     } else {
-      this.getUpdatedApprovedOrders();
-      this.getOrderItemStatus(this.ApprovedOrderList);
-      this.showSpinner = false;
-      this.cdr.detectChanges();
+      this.getUpdatedApprovedOrders()
+        .then(() => {
+          this.getOrderItemStatus(this.ApprovedOrderList);
+        })
+        .catch((err) => {
+          console.error('Error refreshing order details:', err);
+        })
+        .finally(() => {
+          finishRefresh();
+        });
     }
   }
 
@@ -1634,7 +1657,17 @@ export class CaptainPageComponent implements AfterViewInit {
             return;
           }
         });
+        this.ApprovedOrderList.forEach((approvedOrder: any) => {
+          if (approvedOrder?.order?.id == orderItemResponse.order_id && Array.isArray(approvedOrder.orderItems)) {
+            approvedOrder.orderItems = approvedOrder.orderItems.map((item: any) =>
+              item.id == orderItemResponse.id
+                ? { ...item, status: orderItemResponse.status }
+                : item
+            );
+          }
+        });
         this.showSpinner = false;
+        this.cdr.detectChanges();
         console.log(result.data); // This will contain the data you queried
       },
       (error: any) => {

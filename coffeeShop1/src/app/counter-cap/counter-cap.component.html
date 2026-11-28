@@ -281,11 +281,20 @@
   justify-content: space-between;">
     <a class = "cart-header-title" style="font-size: xx-large;">Order Details
     <a>
-      <button style="     font-size: large; background-color: #d49b3b; color: #11100e;" (click) = "refreshOrderStatus()">Refresh</button>
+      <button type="button" class="order-details-refresh-btn" [disabled]="isRefreshingOrderDetails" (click)="refreshOrderStatus()">
+        <i class="bi bi-arrow-clockwise" [class.spin]="showSpinner || isRefreshingOrderDetails"></i>
+        {{ isRefreshingOrderDetails ? 'Refreshing...' : 'Refresh' }}
+      </button>
     </a>
     </a>
   </div>
-<div>
+<div class="order-details-body-shell">
+  <div *ngIf="isRefreshingOrderDetails" class="order-details-loading-overlay" role="status" aria-live="polite">
+    <div class="order-details-spinner-card">
+      <div class="spinner"></div>
+      <span class="order-details-spinner-text">Refreshing Order Details...</span>
+    </div>
+  </div>
 <div  *ngFor="let order of orderItemsStatusList"> 
   <div style=" font-size: medium;
   color: black;
@@ -490,12 +499,21 @@
   justify-content: space-between;">
     <div class="cart-header-title" style="font-size: xx-large; color: #ffffff; display: flex; align-items: center; gap: 10px;">
       Order Details
-      <button style="font-size: large; background-color: #d49b3b; color: #11100e;" (click)="refreshOrderStatus()">Refresh</button>
+      <button type="button" class="order-details-refresh-btn" [disabled]="isRefreshingOrderDetails" (click)="refreshOrderStatus()">
+        <i class="bi bi-arrow-clockwise" [class.spin]="showSpinner || isRefreshingOrderDetails"></i>
+        {{ isRefreshingOrderDetails ? 'Refreshing...' : 'Refresh' }}
+      </button>
     </div>
 
     <a (click)="toggleModal(); $event.stopPropagation()" class="prepare-btn cart-close-btn" > X </a>
   </div>
-<div>
+<div class="order-details-body-shell">
+  <div *ngIf="isRefreshingOrderDetails" class="order-details-loading-overlay" role="status" aria-live="polite">
+    <div class="order-details-spinner-card">
+      <div class="spinner"></div>
+      <span class="order-details-spinner-text">Refreshing Order Details...</span>
+    </div>
+  </div>
 <div  *ngFor="let order of orderItemsStatusList"> 
   <div style=" font-size: medium;
   color: black;
