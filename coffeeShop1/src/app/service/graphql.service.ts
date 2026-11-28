@@ -208,7 +208,7 @@ export class GraphqlService {
   getApprovalWaitingOrders(): Observable<any> {
     const query = gql`
     query GetApprovalWaitingOrders {
-      kubera_order(order_by: {created_at: desc}, where: { order_status: { _eq: "approval_waiting" } }) {
+      kubera_order(order_by: {created_at: desc}, where: { order_status: { _eq: "approval_waiting" } }, limit: 150) {
         id
         order_ref_id
         table_no
@@ -245,7 +245,7 @@ export class GraphqlService {
   getApprovedOrders(): Observable<any> {
     const query = gql`
     query GetApprovedOrders {
-      kubera_order(order_by: {created_at: desc}, where: { order_status: { _eq: "Approved" } }) {
+      kubera_order(order_by: {created_at: desc}, where: { order_status: { _eq: "Approved" } }, limit: 150) {
         id
         order_ref_id
         table_no
@@ -282,7 +282,7 @@ export class GraphqlService {
   getCheckoutOrders(): Observable<any> {
     const query = gql`
     query GetCheckoutOrders {
-      kubera_order(order_by: {created_at: desc}, where: { order_status: { _eq: "checkout" } }) {
+      kubera_order(order_by: {created_at: desc}, where: { order_status: { _eq: "checkout" } }, limit: 150) {
         id
         order_ref_id
         table_no
@@ -439,6 +439,27 @@ export class GraphqlService {
     });
   }
 
+  updateMultipleOrdersStatus(orderIds: number[], order_status: string): Observable<any> {
+    const mutation = gql`
+      mutation update_multiple_orders_status($orderIds: [Int!]!, $order_status: String!) {
+        update_kubera_order(
+          where: { id: { _in: $orderIds } }
+          _set: { order_status: $order_status }
+        ) {
+          affected_rows
+        }
+      }
+    `;
+    return this.apollo.mutate({
+      mutation,
+      variables: {
+        orderIds,
+        order_status
+      },
+      context: HASURA_CONTEXT,
+    });
+  }
+
   updateMultipleOrdersCheckout(orderIds: number[], order_status: string, check_out_id: string): any {
     const mutation = gql`
       mutation update_multiple_orders_checkout($orderIds: [Int!]!, $order_status: String!, $check_out_id: String!) {
@@ -585,27 +606,26 @@ export class GraphqlService {
     });
   }
 
-  getEmployeeLoginDetailsByUserName(user_name:any): any {
-    const mutation = gql`
- query GetEmployeeLogin ($user_name: String!){
-  kubera_employee_login(where: {user_name: {_eq: $user_name }}) {
-    id
-    user_name
-    password
-    renew_date
-    created_at
-    updated_at
-    expire_in
-  }
-}
-
+  getEmployeeLoginDetailsByUserName(user_name: any): any {
+    const query = gql`
+      query GetEmployeeLogin($user_name: String!) {
+        kubera_employee_login(where: { user_name: { _eq: $user_name } }, limit: 1) {
+          id
+          user_name
+          password
+          renew_date
+          created_at
+          updated_at
+          expire_in
+        }
+      }
     `;
 
-    return this.apollo.mutate({
-      mutation,
+    return this.apollo.query({
+      query,
+      fetchPolicy: 'network-only',
       variables: {
         user_name
-        
       },
       context: HASURA_CONTEXT,
     });
@@ -631,6 +651,51 @@ mutation update_kubera_employee_login($user_name: String!, $renew_date: timestam
       variables: {
         user_name,
         renew_date
+      },
+      context: HASURA_CONTEXT,
+    });
+  }
+
+  getAllEmployeeLogins(): Observable<any> {
+    const query = gql`
+      query GetAllEmployeeLogins {
+        kubera_employee_login(order_by: { id: desc }) {
+          id
+          user_name
+          password
+          renew_date
+          created_at
+          updated_at
+          expire_in
+        }
+      }
+    `;
+
+    return this.apollo.query({
+      query,
+      fetchPolicy: 'network-only',
+      context: HASURA_CONTEXT,
+    });
+  }
+
+  deleteEmployeeLogins(ids: number[]): Observable<any> {
+    const cleanIds = (ids || []).map((id) => Number(id)).filter((id) => !isNaN(id) && id > 0);
+    const mutation = gql`
+      mutation DeleteEmployeeLogins($ids: [Int!]!) {
+        delete_kubera_employee_login(where: { id: { _in: $ids } }) {
+          affected_rows
+          returning {
+            id
+            user_name
+          }
+        }
+      }
+    `;
+
+    return this.apollo.mutate({
+      mutation,
+      variables: {
+        ids: cleanIds
       },
       context: HASURA_CONTEXT,
     });
@@ -669,28 +734,29 @@ mutation InsertPaymentDetail($kubera_payment_details_insert_input: kubera_paymen
 
 
 
-  getPaymentDetails(kubera_payment_details_insert_input:any): any {
-    const mutation = gql`
-query get_payment_mode_summary {
-  kubera_payment_details_aggregate(where: {created_at: {_eq: "10-29-2024"}}) {
-    aggregate {
-      sum {
-        paid_amount
-        actual_amount
+  getPaymentDetails(kubera_payment_details_insert_input: any): any {
+    const query = gql`
+      query get_payment_mode_summary {
+        kubera_payment_details_aggregate(where: { created_at: { _eq: "10-29-2024" } }) {
+          aggregate {
+            sum {
+              paid_amount
+              actual_amount
+            }
+            count
+          }
+          nodes {
+            paid_amount
+            payment_mode
+            actual_amount
+          }
+        }
       }
-      count
-    }
-    nodes {
-      paid_amount
-      payment_mode
-      actual_amount
-    }
-  }
-}
     `;
 
-    return this.apollo.mutate({
-      mutation,
+    return this.apollo.query({
+      query,
+      fetchPolicy: 'network-only',
       variables: {
         kubera_payment_details_insert_input
       },
@@ -809,6 +875,105 @@ query get_payment_mode_summary {
       variables: {
         orderIds,
         checkoutIds
+      },
+      context: HASURA_CONTEXT,
+    });
+  }
+
+  /** Fetches only sibling orders sharing a checkout group without re-downloading primary orderIds. */
+  getMissingCheckoutSiblingOrders(excludedOrderIds: number[], checkoutIds: string[]): Observable<any> {
+    const query = gql`
+      query GetMissingCheckoutSiblingOrders($excludedOrderIds: [Int!]!, $checkoutIds: [String!]!) {
+        kubera_order(
+          order_by: { created_at: desc }
+          where: {
+            check_out_id: { _in: $checkoutIds }
+            id: { _nin: $excludedOrderIds }
+          }
+        ) {
+          id
+          order_ref_id
+          table_no
+          table_place
+          order_summary_amount
+          order_additional_service_amount
+          order_total_amount
+          order_status
+          employee
+          comments
+          customer_number
+          created_at
+          check_out_id
+          order_items {
+            id
+            item_name
+            item_quantity
+            item_cost
+            item_description
+            status
+            created_at
+            order_id
+          }
+        }
+      }
+    `;
+
+    return this.apollo.query({
+      query,
+      fetchPolicy: 'network-only',
+      variables: {
+        excludedOrderIds,
+        checkoutIds
+      },
+      context: HASURA_CONTEXT,
+    });
+  }
+
+  getActiveOrdersFull(status: string | string[], startDate: string): Observable<any> {
+    const statuses = Array.isArray(status) ? status : [status];
+    const query = gql`
+      query GetActiveOrdersFull($statuses: [String!]!, $startDate: timestamptz!) {
+        kubera_order(
+          order_by: { created_at: desc }
+          limit: 150
+          where: {
+            order_status: { _in: $statuses }
+            created_at: { _gte: $startDate }
+          }
+        ) {
+          id
+          order_ref_id
+          table_no
+          table_place
+          order_summary_amount
+          order_additional_service_amount
+          order_total_amount
+          order_status
+          employee
+          comments
+          customer_number
+          created_at
+          check_out_id
+          order_items {
+            id
+            item_name
+            item_quantity
+            item_cost
+            item_description
+            status
+            created_at
+            order_id
+          }
+        }
+      }
+    `;
+
+    return this.apollo.query({
+      query,
+      fetchPolicy: 'network-only',
+      variables: {
+        statuses,
+        startDate
       },
       context: HASURA_CONTEXT,
     });

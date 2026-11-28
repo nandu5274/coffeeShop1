@@ -96,6 +96,14 @@
       </div>
     </button>
 
+    <button class="drawer-item" [class.active]="selectedDrawerTab === 'employees'" (click)="selectDrawerTab('employees')">
+      <i class="bi bi-person-badge-fill item-icon text-gold"></i>
+      <div class="item-text">
+        <span class="title">Employees</span>
+        <span class="sub">Staff Logins & Credentials</span>
+      </div>
+    </button>
+
     <button class="drawer-item" [class.active]="selectedDrawerTab === 'stocks'" (click)="selectDrawerTab('stocks')">
       <i class="bi bi-box-seam-fill item-icon text-gold"></i>
       <div class="item-text">
@@ -144,6 +152,7 @@
               <span *ngIf="selectedDrawerTab === 'dashboard' && activeTab !== 'compare'"><i class="bi bi-speedometer2 me-1"></i> Sales Analytics</span>
               <span *ngIf="selectedDrawerTab === 'dashboard' && activeTab === 'compare'"><i class="bi bi-diagram-3 me-1"></i> Month Comparison</span>
               <span *ngIf="selectedDrawerTab === 'customers'"><i class="bi bi-people me-1"></i> Customers</span>
+              <span *ngIf="selectedDrawerTab === 'employees'"><i class="bi bi-person-badge me-1 text-gold"></i> Employees</span>
               <span *ngIf="selectedDrawerTab === 'stocks'"><i class="bi bi-box-seam me-1"></i> Stock Analytics</span>
               <span *ngIf="selectedDrawerTab === 'migration'"><i class="bi bi-cloud-arrow-up-fill me-1 text-gold"></i> Dropbox Data Migration</span>
             </li>
@@ -2457,7 +2466,7 @@
             </thead>
             <tbody>
               <tr *ngFor="let c of filteredCustomers; let idx = index">
-                <td class="text-center text-muted fw-semibold">{{ idx + 1 }}</td>
+                <td class="text-center serial-num-cell fw-semibold">{{ idx + 1 }}</td>
                 <td>
                   <div class="d-flex align-items-center gap-2">
                     <div class="avatar-circle">
@@ -2879,6 +2888,246 @@
     </div>
 
     <!-- ===================================================================== -->
+    <!-- DRAWER TAB: EMPLOYEES DIRECTORY -->
+    <!-- ===================================================================== -->
+    <div *ngIf="selectedDrawerTab === 'employees'" class="tab-content-fade">
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+          <div class="kpi-card glass-panel hover-grow p-3">
+            <div class="d-flex align-items-center gap-3">
+              <div class="kpi-icon-box orange">
+                <i class="bi bi-person-badge-fill"></i>
+              </div>
+              <div>
+                <span class="kpi-label">Total Staff</span>
+                <h3 class="kpi-value text-gold m-0">{{ employeesList.length }}</h3>
+                <span class="kpi-desc">Registered logins</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-3">
+          <div class="kpi-card glass-panel hover-grow p-3">
+            <div class="d-flex align-items-center gap-3">
+              <div class="kpi-icon-box green">
+                <i class="bi bi-check-circle-fill"></i>
+              </div>
+              <div>
+                <span class="kpi-label">Active Sessions</span>
+                <h3 class="kpi-value text-success m-0">{{ activeEmployeesCount }}</h3>
+                <span class="kpi-desc">Valid login window</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-3">
+          <div class="kpi-card glass-panel hover-grow p-3">
+            <div class="d-flex align-items-center gap-3">
+              <div class="kpi-icon-box cyan">
+                <i class="bi bi-hourglass-split"></i>
+              </div>
+              <div>
+                <span class="kpi-label">Expired</span>
+                <h3 class="kpi-value text-danger m-0">{{ expiredEmployeesCount }}</h3>
+                <span class="kpi-desc">Needs session renew</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-3">
+          <div class="kpi-card glass-panel hover-grow p-3">
+            <div class="d-flex align-items-center gap-3">
+              <div class="kpi-icon-box purple">
+                <i class="bi bi-funnel-fill"></i>
+              </div>
+              <div>
+                <span class="kpi-label">Filtered Results</span>
+                <h3 class="kpi-value text-purple m-0">{{ filteredEmployees.length }}</h3>
+                <span class="kpi-desc">Matching view</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div *ngIf="employeeToastMessage" class="employee-toast-banner mb-3">
+        <i class="bi bi-check-circle-fill me-2"></i> {{ employeeToastMessage }}
+      </div>
+
+      <div class="chart-card glass-panel p-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+          <div>
+            <h4 class="m-0 font-playfair text-gold d-flex align-items-center gap-2">
+              <i class="bi bi-shield-lock-fill"></i> Employee Details
+            </h4>
+            <p class="subtitle-text m-0 mt-1">Staff login usernames, session status, and admin-protected passwords</p>
+          </div>
+
+          <div class="d-flex align-items-center flex-wrap gap-3">
+            <div class="membership-filter-wrapper">
+              <i class="bi bi-funnel-fill filter-icon"></i>
+              <select
+                class="membership-filter-select"
+                [(ngModel)]="employeeStatusFilter"
+                (change)="applyEmployeeSearch()">
+                <option value="all">All Staff</option>
+                <option value="active">Active Sessions</option>
+                <option value="expired">Expired Sessions</option>
+              </select>
+            </div>
+
+            <div class="search-input-wrapper">
+              <i class="bi bi-search search-icon"></i>
+              <input
+                type="text"
+                class="customer-search-field"
+                placeholder="Search username or ID..."
+                [(ngModel)]="employeeSearchTerm"
+                (input)="applyEmployeeSearch()" />
+            </div>
+
+            <button
+              *ngIf="selectedEmployeesCount > 0"
+              type="button"
+              class="btn-delete-emp-selected"
+              (click)="openBulkDeleteEmployeeModal()"
+              title="Delete all selected employee logins">
+              <i class="bi bi-trash3-fill"></i> Delete Selected ({{ selectedEmployeesCount }})
+            </button>
+
+            <button
+              *ngIf="isEmployeePasswordUnlocked"
+              type="button"
+              class="btn-lock-passwords"
+              (click)="lockEmployeePasswords()"
+              title="Hide revealed passwords and re-lock">
+              <i class="bi bi-eye-slash-fill"></i> Hide Passwords
+            </button>
+
+            <button class="refresh-btn" (click)="fetchEmployeesData()" title="Reload Employee List">
+              <i class="bi bi-arrow-clockwise" [class.spin]="isEmployeesLoading"></i> Refresh
+            </button>
+          </div>
+        </div>
+
+        <div class="customer-table-scroll-wrap">
+          <table class="table table-dark table-hover align-middle m-0 customer-table">
+            <thead>
+              <tr class="table-dark">
+                <th class="text-center" style="width: 46px;">
+                  <input
+                    type="checkbox"
+                    class="emp-checkbox"
+                    [checked]="areAllFilteredEmployeesSelected()"
+                    (change)="toggleSelectAllFilteredEmployees($any($event.target).checked)"
+                    aria-label="Select all filtered employees"
+                    title="Select all visible employees" />
+                </th>
+                <th class="text-center" style="width: 50px;">#</th>
+                <th style="width: 80px;">ID</th>
+                <th style="min-width: 170px;">Username</th>
+                <th style="min-width: 210px;">Password</th>
+                <th class="text-center" style="min-width: 135px;">Session Status</th>
+                <th class="text-center" style="min-width: 120px;">Expire Window</th>
+                <th class="text-center" style="min-width: 175px;">Last Renewed</th>
+                <th class="text-end" style="min-width: 145px;">Created Date</th>
+                <th class="text-center" style="width: 105px;">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let emp of filteredEmployees; let idx = index" [class.emp-row-selected]="isEmployeeSelected(emp)">
+                <td class="text-center">
+                  <input
+                    type="checkbox"
+                    class="emp-checkbox"
+                    [checked]="isEmployeeSelected(emp)"
+                    (change)="toggleEmployeeSelection(emp)"
+                    [disabled]="emp.id == null"
+                    [attr.aria-label]="'Select ' + (emp.user_name || 'employee')" />
+                </td>
+                <td class="text-center serial-num-cell fw-semibold">{{ idx + 1 }}</td>
+                <td><span class="date-badge">#{{ emp.id }}</span></td>
+                <td>
+                  <div class="d-flex align-items-center gap-2">
+                    <div class="avatar-circle">
+                      {{ (emp.user_name || 'E').charAt(0).toUpperCase() }}
+                    </div>
+                    <span class="fw-semibold text-light">{{ emp.user_name || 'Unknown' }}</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="employee-password-cell">
+                    <span *ngIf="!isEmployeePasswordVisible(emp)" class="password-mask-dots" aria-label="Hidden password">
+                      ••••••••
+                    </span>
+                    <code *ngIf="isEmployeePasswordVisible(emp)" class="password-revealed-text">
+                      {{ decodeEmployeePassword(emp.password) || '—' }}
+                    </code>
+                    <button
+                      type="button"
+                      class="btn-eye-toggle"
+                      (click)="toggleEmployeePassword(emp)"
+                      [title]="isEmployeePasswordVisible(emp) ? 'Hide password' : 'View password'">
+                      <i class="bi" [ngClass]="isEmployeePasswordVisible(emp) ? 'bi-eye-slash-fill' : 'bi-eye-fill'"></i>
+                    </button>
+                  </div>
+                </td>
+                <td class="text-center">
+                  <span class="membership-badge active" *ngIf="!isEmployeeSessionExpired(emp)">
+                    <i class="bi bi-check-circle-fill me-1"></i> Active
+                  </span>
+                  <span class="membership-badge expired" *ngIf="isEmployeeSessionExpired(emp)">
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i> Expired
+                  </span>
+                </td>
+                <td class="text-center">
+                  <span class="points-badge">{{ emp.expire_in || 0 }} hrs</span>
+                </td>
+                <td class="text-center">
+                  <span class="date-badge" *ngIf="emp.renew_date">
+                    <i class="bi bi-clock-history me-1"></i> {{ emp.renew_date | date:'dd MMM yyyy, hh:mm a' }}
+                  </span>
+                  <span class="na-text" *ngIf="!emp.renew_date">N/A</span>
+                </td>
+                <td class="text-end">
+                  <span class="date-badge" *ngIf="emp.created_at">
+                    <i class="bi bi-calendar-event me-1"></i> {{ emp.created_at | date:'dd MMM yyyy' }}
+                  </span>
+                  <span class="na-text" *ngIf="!emp.created_at">N/A</span>
+                </td>
+                <td class="text-center">
+                  <button
+                    type="button"
+                    class="btn-delete-emp"
+                    (click)="openDeleteEmployeeModal(emp)"
+                    [disabled]="emp.id == null"
+                    title="Delete Employee Login">
+                    <i class="bi bi-trash3-fill"></i> Delete
+                  </button>
+                </td>
+              </tr>
+              <tr *ngIf="filteredEmployees.length === 0 && !isEmployeesLoading">
+                <td colspan="10" class="text-center py-5 text-muted">
+                  <i class="bi bi-search fs-3 d-block mb-2 text-gold opacity-50"></i>
+                  No employees found<span *ngIf="employeeSearchTerm"> matching "{{ employeeSearchTerm }}"</span>.
+                </td>
+              </tr>
+              <tr *ngIf="isEmployeesLoading">
+                <td colspan="10" class="text-center py-5 text-muted">
+                  <div class="spinner-border spinner-border-sm text-warning me-2" role="status"></div>
+                  Loading employee details...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
     <!-- DRAWER TAB 4: DROPBOX DATA MIGRATION -->
     <!-- ===================================================================== -->
     <div *ngIf="selectedDrawerTab === 'migration'" class="tab-content-fade">
@@ -2887,6 +3136,85 @@
 
   </div>
 </section>
+
+<!-- Employee Password / Delete Admin Prompt Modal -->
+<div *ngIf="showEmployeePasswordModal" class="daily-sales-modal-overlay" (click)="closeEmployeePasswordModal()">
+  <div class="daily-sales-modal-card employee-auth-modal-card glass-panel" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="empPassModalTitle">
+    <div class="modal-header-flex">
+      <div class="modal-title-box">
+        <h3 id="empPassModalTitle">
+          <i class="bi me-2" [ngClass]="employeeModalMode === 'delete' ? 'bi-trash3-fill text-danger' : 'bi-shield-lock-fill text-gold'"></i>
+          {{ employeeModalMode === 'delete' ? 'Confirm Delete Employee Login' : 'Admin Password Required' }}
+        </h3>
+        <span class="subtitle">
+          {{ employeeModalMode === 'delete'
+            ? 'Enter admin password to permanently delete this staff login'
+            : 'Enter admin password to view decoded employee passwords' }}
+        </span>
+      </div>
+      <button type="button" class="modal-close-btn" (click)="closeEmployeePasswordModal()" title="Close" [disabled]="isDeletingEmployee">
+        <i class="bi bi-x-lg"></i>
+      </button>
+    </div>
+
+    <div class="modal-body-content">
+      <div *ngIf="employeeModalMode === 'delete' && pendingDeleteEmployees.length > 0" class="employee-delete-target-box mb-3">
+        <i class="bi bi-exclamation-octagon-fill me-2"></i>
+        <span *ngIf="pendingDeleteEmployees.length === 1">
+          Deleting login <strong>{{ pendingDeleteEmployees[0].user_name }}</strong>
+          (ID <code>#{{ pendingDeleteEmployees[0].id }}</code>).
+        </span>
+        <span *ngIf="pendingDeleteEmployees.length > 1">
+          Deleting <strong>{{ pendingDeleteEmployees.length }}</strong> employee logins:
+          <strong>{{ pendingDeleteSummaryNames }}</strong>.
+        </span>
+      </div>
+
+      <div class="login-alert error mb-3" *ngIf="employeeAdminPasswordError">
+        <i class="bi bi-exclamation-triangle-fill me-1"></i> {{ employeeAdminPasswordError }}
+      </div>
+
+      <form (submit)="submitEmployeeAdminPrompt(); $event.preventDefault()">
+        <label for="employeeAdminPasswordField" class="form-label text-gold fw-semibold mb-2" style="font-size: 0.78rem; letter-spacing: 0.8px;">
+          ADMIN PASSWORD
+        </label>
+        <div class="employee-prompt-input-wrap mb-3">
+          <input
+            [type]="showEmployeeAdminPasswordChars ? 'text' : 'password'"
+            id="employeeAdminPasswordField"
+            name="employeeAdminPasswordField"
+            [(ngModel)]="employeeAdminPasswordInput"
+            placeholder="Enter Admin Password"
+            autocomplete="off"
+            class="login-input"
+            [disabled]="isDeletingEmployee"
+            autofocus />
+          <button
+            type="button"
+            class="btn-eye-toggle"
+            (click)="showEmployeeAdminPasswordChars = !showEmployeeAdminPasswordChars"
+            [title]="showEmployeeAdminPasswordChars ? 'Hide input' : 'Show input'">
+            <i class="bi" [ngClass]="showEmployeeAdminPasswordChars ? 'bi-eye-slash-fill' : 'bi-eye-fill'"></i>
+          </button>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2">
+          <button type="button" class="btn-close-modal" (click)="closeEmployeePasswordModal()" [disabled]="isDeletingEmployee">Cancel</button>
+          <button
+            type="submit"
+            [ngClass]="employeeModalMode === 'delete' ? 'btn-delete-emp-confirm' : 'refresh-btn'"
+            [disabled]="isDeletingEmployee">
+            <span *ngIf="isDeletingEmployee" class="spinner-border spinner-border-sm me-1" role="status"></span>
+            <i *ngIf="!isDeletingEmployee" class="bi" [ngClass]="employeeModalMode === 'delete' ? 'bi-trash3-fill' : 'bi-unlock-fill'"></i>
+            {{ employeeModalMode === 'delete'
+              ? (isDeletingEmployee ? 'Deleting...' : (pendingDeleteEmployees.length > 1 ? 'Delete ' + pendingDeleteEmployees.length + ' Logins' : 'Delete Login'))
+              : 'Verify & View' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
 
 <!-- Daily Sales Detail Modal Popup -->
 <div *ngIf="showDailyModal && selectedDailyDetail" class="daily-sales-modal-overlay" (click)="closeDailyModal()">

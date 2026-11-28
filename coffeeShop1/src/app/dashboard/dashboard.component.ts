@@ -4,6 +4,7 @@ import { HasuraApiService } from '../service/hasura.api.service';
 import { SharedService } from '../service/shared-service';
 import { CustomerService } from '../service/customer.service';
 import { StockService } from '../service/stock.service';
+import { GraphqlService } from '../service/graphql.service';
 import * as menuListJsonData from 'src/app/sampleResponse/menu-list.json';
 import { KUBERA_HEALTH_MASTER_OTP, ENABLE_REDIS_CACHE } from '../common/constanst';
 
@@ -54,7 +55,7 @@ export class DashboardComponent implements OnInit {
 
   // Side Drawer & Tab View State
   public isDrawerOpen: boolean = false;
-  public selectedDrawerTab: 'dashboard' | 'customers' | 'stocks' | 'migration' = 'dashboard';
+  public selectedDrawerTab: 'dashboard' | 'customers' | 'employees' | 'stocks' | 'migration' = 'dashboard';
 
   // Stock Analytics State
   public stockSubTab: 'live' | 'stats' | 'entries' | 'eod' = 'live';
@@ -83,9 +84,28 @@ export class DashboardComponent implements OnInit {
   public totalLoyaltyPointsSum: number = 0;
   public activeMembershipsCount: number = 0;
 
+  // Employee Directory & Protected Password / Delete State
+  public employeesList: any[] = [];
+  public filteredEmployees: any[] = [];
+  public employeeSearchTerm: string = '';
+  public employeeStatusFilter: 'all' | 'active' | 'expired' = 'all';
+  public isEmployeesLoading: boolean = false;
+  public isEmployeePasswordUnlocked: boolean = false;
+  public revealedEmployeeKeys = new Set<string>();
+  public showEmployeePasswordModal: boolean = false;
+  public employeeModalMode: 'view' | 'delete' = 'view';
+  public pendingDeleteEmployees: any[] = [];
+  public selectedEmployeeIds = new Set<number>();
+  public isDeletingEmployee: boolean = false;
+  public employeeToastMessage: string = '';
+  public employeeAdminPasswordInput: string = '';
+  public showEmployeeAdminPasswordChars: boolean = false;
+  public employeeAdminPasswordError: string = '';
+  private pendingEmployeeRevealKey: string | null = null;
+
   showSpinner: boolean = false;
   chartType: 'line' | 'bar' = 'line';
-  
+
   // Active View Tab State ('daily' | 'monthly' | 'compare')
   activeTab: 'daily' | 'monthly' | 'compare' = 'daily';
 
@@ -161,7 +181,7 @@ export class DashboardComponent implements OnInit {
   dailyChartSize: 'full' | 'half' = 'full';
   monthlyChartSize: 'full' | 'half' = 'full';
   productChartSize: 'full' | 'half' = 'half';
-  
+
   // Item Segment Palette Colors for Circular Graphs
   itemColors: string[] = [
     '#cda45e', // Gold
@@ -221,7 +241,7 @@ export class DashboardComponent implements OnInit {
 
   platformChartType: 'donut' | 'bar' = 'donut';
   platformChartSize: 'full' | 'half' = 'half';
-  
+
   // Today's/Hourly Sales Graph properties
   todaySalesData: SalesDataPoint[] = [];
   todayChartType: 'line' | 'bar' = 'line';
@@ -304,7 +324,7 @@ export class DashboardComponent implements OnInit {
       items = items.filter(item => {
         const c = item.cuisine || this.getItemCuisine(item.name);
         return c.toLowerCase().includes(this.dailySelectedCuisineFilter.toLowerCase()) ||
-               this.dailySelectedCuisineFilter.toLowerCase().includes(c.toLowerCase());
+          this.dailySelectedCuisineFilter.toLowerCase().includes(c.toLowerCase());
       });
     }
     if (this.dailyItemSearchQuery && this.dailyItemSearchQuery.trim()) {
@@ -333,7 +353,7 @@ export class DashboardComponent implements OnInit {
       items = items.filter(item => {
         const c = item.cuisine || this.getItemCuisine(item.name);
         return c.toLowerCase().includes(this.monthlySelectedCuisineFilter.toLowerCase()) ||
-               this.monthlySelectedCuisineFilter.toLowerCase().includes(c.toLowerCase());
+          this.monthlySelectedCuisineFilter.toLowerCase().includes(c.toLowerCase());
       });
     }
     if (this.monthlyItemSearchQuery && this.monthlyItemSearchQuery.trim()) {
@@ -432,7 +452,8 @@ export class DashboardComponent implements OnInit {
     private hasuraService: HasuraApiService,
     private sharedService: SharedService,
     private customerService: CustomerService,
-    public stockService: StockService
+    public stockService: StockService,
+    private graphqlService: GraphqlService
   ) {
     const initialMonth = this.getInitialSelectedMonth();
     this.dailySelectedMonth = initialMonth;
@@ -461,7 +482,7 @@ export class DashboardComponent implements OnInit {
     this.isDrawerOpen = false;
   }
 
-  public selectDrawerTab(tab: 'dashboard' | 'customers' | 'compare' | 'stocks' | 'migration'): void {
+  public selectDrawerTab(tab: 'dashboard' | 'customers' | 'employees' | 'compare' | 'stocks' | 'migration'): void {
     if (tab === 'compare') {
       this.selectedDrawerTab = 'dashboard';
       this.setActiveTab('compare');
@@ -471,6 +492,9 @@ export class DashboardComponent implements OnInit {
     this.isDrawerOpen = false;
     if (tab === 'customers' && this.customersList.length === 0) {
       this.fetchCustomersData();
+    }
+    if (tab === 'employees' && this.employeesList.length === 0) {
+      this.fetchEmployeesData();
     }
     if (tab === 'stocks') {
       this.loadDashboardStockData();
@@ -727,6 +751,267 @@ export class DashboardComponent implements OnInit {
     sessionStorage.removeItem('dashboard_authenticated');
     this.passwordInput = '';
     this.loginErrorMsg = null;
+    this.lockEmployeePasswords();
+  }
+
+  public fetchEmployeesData(): void {
+    this.isEmployeesLoading = true;
+    this.graphqlService.getAllEmployeeLogins().subscribe({
+      next: (res: any) => {
+        this.isEmployeesLoading = false;
+        this.employeesList = res?.data?.kubera_employee_login || [];
+        const validIds = new Set<number>(
+          this.employeesList.map((e: any) => Number(e?.id)).filter((id: number) => !isNaN(id))
+        );
+        Array.from(this.selectedEmployeeIds).forEach((id) => {
+          if (!validIds.has(id)) {
+            this.selectedEmployeeIds.delete(id);
+          }
+        });
+        this.applyEmployeeSearch();
+      },
+      error: (err: any) => {
+        this.isEmployeesLoading = false;
+        console.error('Error loading employee logins:', err);
+      }
+    });
+  }
+
+  public applyEmployeeSearch(): void {
+    const term = (this.employeeSearchTerm || '').toLowerCase().trim();
+    const statusFilter = this.employeeStatusFilter || 'all';
+
+    this.filteredEmployees = (this.employeesList || []).filter((emp: any) => {
+      const nameMatch = (emp.user_name || '').toLowerCase().includes(term);
+      const idMatch = emp.id != null && String(emp.id).includes(term);
+      const searchMatch = !term || nameMatch || idMatch;
+
+      if (statusFilter === 'all') {
+        return searchMatch;
+      }
+      const isExpired = this.isEmployeeSessionExpired(emp);
+      return searchMatch && (statusFilter === 'expired' ? isExpired : !isExpired);
+    });
+  }
+
+  public getEmployeeRowKey(emp: any): string {
+    return String(emp?.id ?? emp?.user_name ?? '');
+  }
+
+  public isEmployeePasswordVisible(emp: any): boolean {
+    if (!this.isEmployeePasswordUnlocked) {
+      return false;
+    }
+    return this.revealedEmployeeKeys.has(this.getEmployeeRowKey(emp));
+  }
+
+  public toggleEmployeePassword(emp: any): void {
+    const key = this.getEmployeeRowKey(emp);
+    if (!key) return;
+
+    if (!this.isEmployeePasswordUnlocked) {
+      this.employeeModalMode = 'view';
+      this.pendingDeleteEmployees = [];
+      this.pendingEmployeeRevealKey = key;
+      this.employeeAdminPasswordInput = '';
+      this.employeeAdminPasswordError = '';
+      this.showEmployeeAdminPasswordChars = false;
+      this.showEmployeePasswordModal = true;
+      return;
+    }
+
+    if (this.revealedEmployeeKeys.has(key)) {
+      this.revealedEmployeeKeys.delete(key);
+    } else {
+      this.revealedEmployeeKeys.add(key);
+    }
+  }
+
+  public isEmployeeSelected(emp: any): boolean {
+    const id = Number(emp?.id);
+    return !isNaN(id) && this.selectedEmployeeIds.has(id);
+  }
+
+  public toggleEmployeeSelection(emp: any): void {
+    const id = Number(emp?.id);
+    if (isNaN(id) || id <= 0) return;
+    if (this.selectedEmployeeIds.has(id)) {
+      this.selectedEmployeeIds.delete(id);
+    } else {
+      this.selectedEmployeeIds.add(id);
+    }
+  }
+
+  public areAllFilteredEmployeesSelected(): boolean {
+    const selectable = (this.filteredEmployees || []).filter((e: any) => e?.id != null);
+    return selectable.length > 0 && selectable.every((e: any) => this.selectedEmployeeIds.has(Number(e.id)));
+  }
+
+  public toggleSelectAllFilteredEmployees(checked: boolean): void {
+    (this.filteredEmployees || []).forEach((e: any) => {
+      const id = Number(e?.id);
+      if (isNaN(id) || id <= 0) return;
+      if (checked) {
+        this.selectedEmployeeIds.add(id);
+      } else {
+        this.selectedEmployeeIds.delete(id);
+      }
+    });
+  }
+
+  public get selectedEmployeesCount(): number {
+    return this.selectedEmployeeIds.size;
+  }
+
+  public get pendingDeleteSummaryNames(): string {
+    const names = (this.pendingDeleteEmployees || []).map((e: any) => e?.user_name || `#${e?.id}`);
+    if (names.length <= 4) {
+      return names.join(', ');
+    }
+    return `${names.slice(0, 4).join(', ')} +${names.length - 4} more`;
+  }
+
+  /** Always prompts for admin password before deleting one or more employee logins. */
+  public openDeleteEmployeeModal(emp: any): void {
+    if (!emp || emp.id == null) return;
+    this.openDeleteEmployeesPrompt([emp]);
+  }
+
+  public openBulkDeleteEmployeeModal(): void {
+    const selected = (this.employeesList || []).filter(
+      (e: any) => e?.id != null && this.selectedEmployeeIds.has(Number(e.id))
+    );
+    if (selected.length === 0) return;
+    this.openDeleteEmployeesPrompt(selected);
+  }
+
+  private openDeleteEmployeesPrompt(targets: any[]): void {
+    this.employeeModalMode = 'delete';
+    this.pendingDeleteEmployees = targets;
+    this.pendingEmployeeRevealKey = null;
+    this.employeeAdminPasswordInput = '';
+    this.employeeAdminPasswordError = '';
+    this.showEmployeeAdminPasswordChars = false;
+    this.isDeletingEmployee = false;
+    this.showEmployeePasswordModal = true;
+  }
+
+  public submitEmployeeAdminPrompt(): void {
+    const entered = (this.employeeAdminPasswordInput || '').trim();
+    if (!entered) {
+      this.employeeAdminPasswordError = 'Please enter the admin password.';
+      return;
+    }
+    if (entered !== KUBERA_HEALTH_MASTER_OTP) {
+      this.employeeAdminPasswordError = 'Invalid admin password. Please try again.';
+      return;
+    }
+
+    if (this.employeeModalMode === 'delete') {
+      const targets = this.pendingDeleteEmployees || [];
+      const targetIds = targets.map((t: any) => Number(t?.id)).filter((id: number) => !isNaN(id) && id > 0);
+      if (targetIds.length === 0 || this.isDeletingEmployee) {
+        return;
+      }
+      this.isDeletingEmployee = true;
+      this.employeeAdminPasswordError = '';
+      const targetIdSet = new Set<number>(targetIds);
+
+      this.graphqlService.deleteEmployeeLogins(targetIds).subscribe({
+        next: (res: any) => {
+          this.isDeletingEmployee = false;
+          const result = res?.data?.delete_kubera_employee_login;
+          const deletedRows = result?.returning || [];
+          const affected = Number(result?.affected_rows ?? deletedRows.length ?? 0);
+          if (affected === 0) {
+            this.employeeAdminPasswordError = 'Selected employee login(s) were not found or already deleted.';
+            return;
+          }
+          const deletedSet = deletedRows.length > 0
+            ? new Set<number>(deletedRows.map((r: any) => Number(r.id)))
+            : targetIdSet;
+
+          this.employeesList = (this.employeesList || []).filter((e: any) => !deletedSet.has(Number(e.id)));
+          deletedSet.forEach((id) => {
+            this.selectedEmployeeIds.delete(id);
+            this.revealedEmployeeKeys.delete(String(id));
+          });
+          this.applyEmployeeSearch();
+          this.closeEmployeePasswordModal();
+
+          if (affected === 1) {
+            const singleName = deletedRows[0]?.user_name || targets[0]?.user_name || `#${targetIds[0]}`;
+            this.employeeToastMessage = `Deleted employee login "${singleName}".`;
+          } else {
+            this.employeeToastMessage = `Deleted ${affected} employee logins.`;
+          }
+          setTimeout(() => {
+            this.employeeToastMessage = '';
+          }, 3500);
+        },
+        error: (err: any) => {
+          this.isDeletingEmployee = false;
+          console.error('Error deleting employee login(s):', err);
+          this.employeeAdminPasswordError = err?.message || 'Failed to delete employee login(s). Please try again.';
+        }
+      });
+      return;
+    }
+
+    this.isEmployeePasswordUnlocked = true;
+    if (this.pendingEmployeeRevealKey) {
+      this.revealedEmployeeKeys.add(this.pendingEmployeeRevealKey);
+    }
+    this.closeEmployeePasswordModal();
+  }
+
+  public closeEmployeePasswordModal(): void {
+    this.showEmployeePasswordModal = false;
+    this.employeeAdminPasswordInput = '';
+    this.employeeAdminPasswordError = '';
+    this.showEmployeeAdminPasswordChars = false;
+    this.pendingEmployeeRevealKey = null;
+    this.pendingDeleteEmployees = [];
+    this.isDeletingEmployee = false;
+  }
+
+  public lockEmployeePasswords(): void {
+    this.isEmployeePasswordUnlocked = false;
+    this.revealedEmployeeKeys.clear();
+    this.selectedEmployeeIds.clear();
+    this.closeEmployeePasswordModal();
+  }
+
+  /** Decodes base64 (JSON stringified or raw) passwords stored in kubera_employee_login. */
+  public decodeEmployeePassword(encoded: string): string {
+    if (!encoded) return '';
+    try {
+      const parsed = JSON.parse(atob(encoded));
+      return typeof parsed === 'string' ? parsed : String(parsed);
+    } catch {
+      try {
+        return atob(encoded);
+      } catch {
+        return encoded;
+      }
+    }
+  }
+
+  public isEmployeeSessionExpired(emp: any): boolean {
+    if (!emp?.renew_date || emp?.expire_in == null) return false;
+    const givenDateObj = new Date(emp.renew_date);
+    if (isNaN(givenDateObj.getTime())) return false;
+    givenDateObj.setTime(givenDateObj.getTime() + (9 * 60 + 30) * 60 * 1000);
+    const hoursDiff = (Date.now() - givenDateObj.getTime()) / (1000 * 60 * 60);
+    return hoursDiff >= Number(emp.expire_in);
+  }
+
+  public get activeEmployeesCount(): number {
+    return (this.employeesList || []).filter((e: any) => !this.isEmployeeSessionExpired(e)).length;
+  }
+
+  public get expiredEmployeesCount(): number {
+    return (this.employeesList || []).filter((e: any) => this.isEmployeeSessionExpired(e)).length;
   }
 
   getTodayDatePatterns(): {
@@ -1145,7 +1430,7 @@ export class DashboardComponent implements OnInit {
 
   calculateRealCuisineShare(orderItems: any[], fallbackRev: number, fallbackOrd: number): any[] {
     const cuisineMap = new Map<string, { name: string; revenue: number; quantity: number }>();
-    
+
     orderItems.forEach((item: any) => {
       const name = item.item_name || 'Unknown Item';
       const qty = Number(item.item_quantity) || 0;
@@ -1163,7 +1448,7 @@ export class DashboardComponent implements OnInit {
     });
 
     const rawCuisineList = Array.from(cuisineMap.values()).sort((a, b) => b.revenue - a.revenue);
-    
+
     if (rawCuisineList.length === 0 && fallbackRev > 0) {
       cuisineMap.set('Barista & Beverages', { name: 'Barista & Beverages', revenue: Math.round(fallbackRev * 0.45), quantity: Math.max(1, Math.round(fallbackOrd * 0.45)) });
       cuisineMap.set('Continental & Snacks', { name: 'Continental & Snacks', revenue: Math.round(fallbackRev * 0.30), quantity: Math.max(1, Math.round(fallbackOrd * 0.30)) });
@@ -1320,14 +1605,14 @@ export class DashboardComponent implements OnInit {
           parsedHour = hour;
         }
       }
-      
+
       if (parsedHour === -1 && payment.created_time) {
         try {
           const d = new Date(payment.created_time);
           if (!isNaN(d.getTime())) {
             parsedHour = d.getHours();
           }
-        } catch (e) {}
+        } catch (e) { }
       }
 
       if (parsedHour >= 0 && parsedHour < 24) {
@@ -1485,7 +1770,7 @@ export class DashboardComponent implements OnInit {
           monthNum = parseInt(dateParts[0], 10) - 1;
           dayNum = parseInt(dateParts[1], 10);
         }
-        
+
         if (year === this.dailySelectedYear && monthNum === dailyMonthIdx) {
           const actualAmount = Number(payment.actual_amount) || 0;
           const paidAmount = Number(payment.paid_amount) || 0;
@@ -1707,7 +1992,7 @@ export class DashboardComponent implements OnInit {
   }
 
   // --- SVG Plotting Calculators for Custom Charts ---
-  
+
   // 1. Monthly Graph Coordinate math
   get maxRevenue(): number {
     const vals = this.salesData.map(d => d.revenue);
@@ -2009,7 +2294,7 @@ export class DashboardComponent implements OnInit {
     if (norm.includes('shake') || norm.includes('smoothie')) return 190;
     if (norm.includes('sandwich') || norm.includes('burger') || norm.includes('pizza') || norm.includes('pasta')) return 240;
     if (norm.includes('dessert') || norm.includes('cake') || norm.includes('pastry') || norm.includes('croissant')) return 150;
-    
+
     return 150;
   }
 
@@ -2071,7 +2356,7 @@ export class DashboardComponent implements OnInit {
     if (norm.includes('fries') || norm.includes('wing') || norm.includes('roll')) return 'Starters & Appetizers';
     if (norm.includes('cake') || norm.includes('pastry') || norm.includes('dessert')) return 'Desserts & Bakery';
     if (norm.includes('matcha')) return 'Chef Specials & Matcha';
-    
+
     return 'Barista & Beverages';
   }
 
@@ -2631,7 +2916,7 @@ export class DashboardComponent implements OnInit {
       return this.selectedDailyDetail.payments;
     }
     const term = this.dailyModalSearchTerm.toLowerCase().trim();
-    return this.selectedDailyDetail.payments.filter((p: any) => 
+    return this.selectedDailyDetail.payments.filter((p: any) =>
       (p.bill_no && p.bill_no.toString().toLowerCase().includes(term)) ||
       (p.payment_mode && p.payment_mode.toLowerCase().includes(term)) ||
       (p.created_time && p.created_time.toLowerCase().includes(term))
@@ -2758,7 +3043,7 @@ export class DashboardComponent implements OnInit {
   }
 
   setComparePreset(preset: 'prev_vs_current' | 'same_month_prev_year' | 'last_3_months'): void {
-    const currentMonthIdx = this.monthsList.indexOf(this.monthlySelectedMonth) !== -1 ? 
+    const currentMonthIdx = this.monthsList.indexOf(this.monthlySelectedMonth) !== -1 ?
       this.monthsList.indexOf(this.monthlySelectedMonth) : new Date().getMonth();
     const currentYear = this.monthlySelectedYear || new Date().getFullYear().toString();
 
@@ -2779,7 +3064,7 @@ export class DashboardComponent implements OnInit {
       const m3Idx = currentMonthIdx;
       const m2Idx = (currentMonthIdx - 1 + 12) % 12;
       const m1Idx = (currentMonthIdx - 2 + 12) % 12;
-      
+
       const y3 = currentYear;
       const y2 = currentMonthIdx - 1 < 0 ? (parseInt(currentYear, 10) - 1).toString() : currentYear;
       const y1 = currentMonthIdx - 2 < 0 ? (parseInt(currentYear, 10) - 1).toString() : currentYear;

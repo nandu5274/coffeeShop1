@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Observable, firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom, timeout } from 'rxjs';
 import { KUBERA_ACCOUNT_GRAPHQL_API, KUBERA_ACCOUNT_GRAPHQL_GET_CONFIG_API, KUBERA_ACCOUNT_GRAPHQL_GET_CONFIG_BY_TYPE_API, KUBERA_ACCOUNT_GRAPHQL_KEY, KUBERA_ACCOUNT_GRAPHQL_QUERY_API, KUBERA_ACCOUNT_GRAPHQL_UPDATE_CONFIG_BY_TYPE_API, DAILY_SALES_REPORT_API, PAYMENT_HASURA_ADMIN_SECRET, DASHBOARD_REDIS_REST_URL, DASHBOARD_REDIS_REST_TOKEN, ENABLE_REDIS_CACHE } from '../common/constanst';
 
 @Injectable({
@@ -20,9 +20,9 @@ export class HasuraApiService {
   getLatestVersion(): Observable<any> {
     const headers = new HttpHeaders({
       'Content-Type': 'application/json',
-      'x-hasura-admin-secret': KUBERA_ACCOUNT_GRAPHQL_KEY // Replace with your authorization header
+      'x-hasura-admin-secret': KUBERA_ACCOUNT_GRAPHQL_KEY
     });
-    return this.http.get<any>(this.apiUrl, { headers });
+    return this.http.get<any>(this.apiUrl, { headers }).pipe(timeout(6000));
   }
 
   getKuberaAccountPaymentDetails(): Observable<any> {
@@ -419,7 +419,9 @@ export class HasuraApiService {
     });
     try {
       const response = await firstValueFrom(
-        this.http.post<any>(DASHBOARD_REDIS_REST_URL, ['GET', 'dashboard_historical_data'], { headers })
+        this.http
+          .post<any>(DASHBOARD_REDIS_REST_URL, ['GET', 'dashboard_historical_data'], { headers })
+          .pipe(timeout(2500))
       );
       if (response && response.result) {
         return typeof response.result === 'string' ? JSON.parse(response.result) : response.result;
@@ -437,11 +439,13 @@ export class HasuraApiService {
     });
     try {
       await firstValueFrom(
-        this.http.post<any>(
-          DASHBOARD_REDIS_REST_URL,
-          ['SET', 'dashboard_historical_data', JSON.stringify(data)],
-          { headers }
-        )
+        this.http
+          .post<any>(
+            DASHBOARD_REDIS_REST_URL,
+            ['SET', 'dashboard_historical_data', JSON.stringify(data)],
+            { headers }
+          )
+          .pipe(timeout(3000))
       );
     } catch (e) {
       console.error('Failed to set dashboard historical data in Redis:', e);
