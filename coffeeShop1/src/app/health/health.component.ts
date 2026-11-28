@@ -32,9 +32,9 @@ import {
   DELIVERY_FEE,
   DROPBOX_APPKEY,
   DROPBOX_APPSECRATE,
-  DROPBOX_REFRESH_TOKEN,
-  KUBERA_HEALTH_MASTER_OTP
+  DROPBOX_REFRESH_TOKEN
 } from '../common/constanst';
+import { KUBERA_HEALTH_MASTER_OTP } from '../common/vault';
 
 export type ServiceStatus = 'pending' | 'checking' | 'healthy' | 'degraded' | 'down';
 export type ServiceCategory = 'hasura' | 'backend' | 'client' | 'config';

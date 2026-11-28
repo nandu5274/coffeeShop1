@@ -14,6 +14,8 @@ export class WebSocketService implements OnDestroy {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private listenersBound: boolean = false;
   private destroyed: boolean = false;
+  private pendingMessages: string[] = [];
+  private readonly MAX_PENDING_MESSAGES = 20;
 
   private readonly handleOffline = () => {
     this.closeConnection();
@@ -55,6 +57,7 @@ export class WebSocketService implements OnDestroy {
     this.socket.onopen = () => {
       this.isOpen = true;
       this.updateConnectionStatus(true);
+      this.flushPendingMessages();
     };
 
     this.socket.onclose = () => {
@@ -90,11 +93,29 @@ export class WebSocketService implements OnDestroy {
   }
 
   sendMessage(message: string): void {
-    this.ensureConnected();
+    const msgStr = String(message ?? '');
     if (this.isOpen && this.socket) {
-      this.socket.send(message);
-    } else {
-      console.warn('Cannot send message, WebSocket is not open');
+      this.socket.send(msgStr);
+      return;
+    }
+    if (this.pendingMessages.length >= this.MAX_PENDING_MESSAGES) {
+      this.pendingMessages.shift();
+    }
+    this.pendingMessages.push(msgStr);
+    this.ensureConnected();
+  }
+
+  private flushPendingMessages(): void {
+    if (!this.isOpen || !this.socket || this.pendingMessages.length === 0) {
+      return;
+    }
+    const queue = this.pendingMessages.splice(0, this.pendingMessages.length);
+    for (const msg of queue) {
+      try {
+        this.socket.send(msg);
+      } catch (e) {
+        console.warn('Failed to flush pending WebSocket message:', e);
+      }
     }
   }
 
@@ -159,6 +180,7 @@ export class WebSocketService implements OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
+    this.pendingMessages = [];
     if (this.listenersBound) {
       window.removeEventListener('offline', this.handleOffline);
       window.removeEventListener('online', this.handleOnline);

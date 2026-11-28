@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { StockService, StockItem, DailyStockLog, StockEntry, RecipeIngredient, MenuItemSummary } from '../service/stock.service';
 import { GraphqlService } from '../service/graphql.service';
+import { STOCK_ADMIN_USERNAME, STOCK_ADMIN_PASSWORD } from '../common/vault';
 
 @Component({
   selector: 'app-stock',
@@ -146,8 +147,8 @@ export class StockComponent implements OnInit {
       return;
     }
 
-    // 1. Check Admin Credentials (Username: '4848' or 'admin', Password: '4848')
-    if ((user === '4848' || user.toLowerCase() === 'admin') && pass === '4848') {
+    // 1. Check Admin Credentials (Username: '4848' or 'admin', Password from vault)
+    if ((user === STOCK_ADMIN_PASSWORD || user.toLowerCase() === STOCK_ADMIN_USERNAME.toLowerCase()) && pass === STOCK_ADMIN_PASSWORD) {
       this.authenticateUser('Admin');
       return;
     }

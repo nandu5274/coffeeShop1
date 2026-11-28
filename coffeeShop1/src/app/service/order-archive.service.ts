@@ -9,9 +9,9 @@ import {
   PAYMENT_HASURA_ADMIN_SECRET,
   ORDER_DELETE_QSTASH_URL,
   ORDER_DELETE_QSTASH_TOKEN,
-  ORDER_DELETE_QSTASH_TOPIC,
-  ORDER_DELETE_PASSWORD
+  ORDER_DELETE_QSTASH_TOPIC
 } from '../common/constanst';
+import { ORDER_DELETE_PASSWORD } from '../common/vault';
 import { DataService } from './data.service';
 
 export interface ArchiveOrderGroupResult {

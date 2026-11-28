@@ -424,12 +424,16 @@ export class ItemsCartComponent implements OnInit, OnDestroy {
       console.log("data 2 - ", JSON.stringify(this.responseDto))
       const inserted = this.responseDto?.data?.data?.insert_kubera_order_one;
       if (inserted) {
-        this.generateAndUploadToApprovalWaiting(
-          csvOrderTableData,
-          csvOrderItemsTableData,
-          inserted.id,
-          inserted.order_ref_id
-        );
+        if (!USE_DATABASE) {
+          this.generateAndUploadToApprovalWaiting(
+            csvOrderTableData,
+            csvOrderItemsTableData,
+            inserted.id,
+            inserted.order_ref_id
+          );
+        } else {
+          this.sendOrderForApproval(inserted.id);
+        }
       }
       try {
         this.webSocketService.send('approval');
@@ -524,6 +528,9 @@ export class ItemsCartComponent implements OnInit, OnDestroy {
     return PapaLib.unparse(objects);
   }
   async generateAndUploadCSV(csvOrderTableData: any, csvOrderItemsTableData:any) {
+    if (USE_DATABASE) {
+      return;
+    }
     const currentDate = new Date();  
     const formattedDate = this.datePipe.transform(currentDate, 'yyyy_MM_dd_HH_mm_ss');
     const DateFolder = this.datePipe.transform(currentDate, 'yyyy_MM_dd');
@@ -551,6 +558,9 @@ export class ItemsCartComponent implements OnInit, OnDestroy {
 
 
   async generateAndUploadToApprovalWaiting(csvOrderTableData:any, orderItemTableDataList:any, id:any, order_ref_id:any){
+    if (USE_DATABASE) {
+      return;
+    }
     const orderTableFilePath = '/orders/approval_waiting_orders/'+'order_'+id+'_order_ref_'+order_ref_id+'.csv';
     csvOrderTableData.id = id;
     csvOrderTableData.order_created_time=this.sharedService.updateCurrentDateTimeInIST()

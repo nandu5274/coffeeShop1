@@ -6,7 +6,8 @@ import { CustomerService } from '../service/customer.service';
 import { StockService } from '../service/stock.service';
 import { GraphqlService } from '../service/graphql.service';
 import * as menuListJsonData from 'src/app/sampleResponse/menu-list.json';
-import { KUBERA_HEALTH_MASTER_OTP, ENABLE_REDIS_CACHE } from '../common/constanst';
+import { ENABLE_REDIS_CACHE } from '../common/constanst';
+import { KUBERA_HEALTH_MASTER_OTP } from '../common/vault';
 
 interface SalesDataPoint {
   month: string;
@@ -105,7 +106,7 @@ export class DashboardComponent implements OnInit {
 
   showSpinner: boolean = false;
   chartType: 'line' | 'bar' = 'line';
-
+  
   // Active View Tab State ('daily' | 'monthly' | 'compare')
   activeTab: 'daily' | 'monthly' | 'compare' = 'daily';
 
@@ -181,7 +182,7 @@ export class DashboardComponent implements OnInit {
   dailyChartSize: 'full' | 'half' = 'full';
   monthlyChartSize: 'full' | 'half' = 'full';
   productChartSize: 'full' | 'half' = 'half';
-
+  
   // Item Segment Palette Colors for Circular Graphs
   itemColors: string[] = [
     '#cda45e', // Gold
@@ -241,7 +242,7 @@ export class DashboardComponent implements OnInit {
 
   platformChartType: 'donut' | 'bar' = 'donut';
   platformChartSize: 'full' | 'half' = 'half';
-
+  
   // Today's/Hourly Sales Graph properties
   todaySalesData: SalesDataPoint[] = [];
   todayChartType: 'line' | 'bar' = 'line';
@@ -324,7 +325,7 @@ export class DashboardComponent implements OnInit {
       items = items.filter(item => {
         const c = item.cuisine || this.getItemCuisine(item.name);
         return c.toLowerCase().includes(this.dailySelectedCuisineFilter.toLowerCase()) ||
-          this.dailySelectedCuisineFilter.toLowerCase().includes(c.toLowerCase());
+               this.dailySelectedCuisineFilter.toLowerCase().includes(c.toLowerCase());
       });
     }
     if (this.dailyItemSearchQuery && this.dailyItemSearchQuery.trim()) {
@@ -353,7 +354,7 @@ export class DashboardComponent implements OnInit {
       items = items.filter(item => {
         const c = item.cuisine || this.getItemCuisine(item.name);
         return c.toLowerCase().includes(this.monthlySelectedCuisineFilter.toLowerCase()) ||
-          this.monthlySelectedCuisineFilter.toLowerCase().includes(c.toLowerCase());
+               this.monthlySelectedCuisineFilter.toLowerCase().includes(c.toLowerCase());
       });
     }
     if (this.monthlyItemSearchQuery && this.monthlyItemSearchQuery.trim()) {
@@ -1430,7 +1431,7 @@ export class DashboardComponent implements OnInit {
 
   calculateRealCuisineShare(orderItems: any[], fallbackRev: number, fallbackOrd: number): any[] {
     const cuisineMap = new Map<string, { name: string; revenue: number; quantity: number }>();
-
+    
     orderItems.forEach((item: any) => {
       const name = item.item_name || 'Unknown Item';
       const qty = Number(item.item_quantity) || 0;
@@ -1448,7 +1449,7 @@ export class DashboardComponent implements OnInit {
     });
 
     const rawCuisineList = Array.from(cuisineMap.values()).sort((a, b) => b.revenue - a.revenue);
-
+    
     if (rawCuisineList.length === 0 && fallbackRev > 0) {
       cuisineMap.set('Barista & Beverages', { name: 'Barista & Beverages', revenue: Math.round(fallbackRev * 0.45), quantity: Math.max(1, Math.round(fallbackOrd * 0.45)) });
       cuisineMap.set('Continental & Snacks', { name: 'Continental & Snacks', revenue: Math.round(fallbackRev * 0.30), quantity: Math.max(1, Math.round(fallbackOrd * 0.30)) });
@@ -1605,14 +1606,14 @@ export class DashboardComponent implements OnInit {
           parsedHour = hour;
         }
       }
-
+      
       if (parsedHour === -1 && payment.created_time) {
         try {
           const d = new Date(payment.created_time);
           if (!isNaN(d.getTime())) {
             parsedHour = d.getHours();
           }
-        } catch (e) { }
+        } catch (e) {}
       }
 
       if (parsedHour >= 0 && parsedHour < 24) {
@@ -1770,7 +1771,7 @@ export class DashboardComponent implements OnInit {
           monthNum = parseInt(dateParts[0], 10) - 1;
           dayNum = parseInt(dateParts[1], 10);
         }
-
+        
         if (year === this.dailySelectedYear && monthNum === dailyMonthIdx) {
           const actualAmount = Number(payment.actual_amount) || 0;
           const paidAmount = Number(payment.paid_amount) || 0;
@@ -1992,7 +1993,7 @@ export class DashboardComponent implements OnInit {
   }
 
   // --- SVG Plotting Calculators for Custom Charts ---
-
+  
   // 1. Monthly Graph Coordinate math
   get maxRevenue(): number {
     const vals = this.salesData.map(d => d.revenue);
@@ -2294,7 +2295,7 @@ export class DashboardComponent implements OnInit {
     if (norm.includes('shake') || norm.includes('smoothie')) return 190;
     if (norm.includes('sandwich') || norm.includes('burger') || norm.includes('pizza') || norm.includes('pasta')) return 240;
     if (norm.includes('dessert') || norm.includes('cake') || norm.includes('pastry') || norm.includes('croissant')) return 150;
-
+    
     return 150;
   }
 
@@ -2356,7 +2357,7 @@ export class DashboardComponent implements OnInit {
     if (norm.includes('fries') || norm.includes('wing') || norm.includes('roll')) return 'Starters & Appetizers';
     if (norm.includes('cake') || norm.includes('pastry') || norm.includes('dessert')) return 'Desserts & Bakery';
     if (norm.includes('matcha')) return 'Chef Specials & Matcha';
-
+    
     return 'Barista & Beverages';
   }
 
@@ -2916,7 +2917,7 @@ export class DashboardComponent implements OnInit {
       return this.selectedDailyDetail.payments;
     }
     const term = this.dailyModalSearchTerm.toLowerCase().trim();
-    return this.selectedDailyDetail.payments.filter((p: any) =>
+    return this.selectedDailyDetail.payments.filter((p: any) => 
       (p.bill_no && p.bill_no.toString().toLowerCase().includes(term)) ||
       (p.payment_mode && p.payment_mode.toLowerCase().includes(term)) ||
       (p.created_time && p.created_time.toLowerCase().includes(term))
@@ -3043,7 +3044,7 @@ export class DashboardComponent implements OnInit {
   }
 
   setComparePreset(preset: 'prev_vs_current' | 'same_month_prev_year' | 'last_3_months'): void {
-    const currentMonthIdx = this.monthsList.indexOf(this.monthlySelectedMonth) !== -1 ?
+    const currentMonthIdx = this.monthsList.indexOf(this.monthlySelectedMonth) !== -1 ? 
       this.monthsList.indexOf(this.monthlySelectedMonth) : new Date().getMonth();
     const currentYear = this.monthlySelectedYear || new Date().getFullYear().toString();
 
@@ -3064,7 +3065,7 @@ export class DashboardComponent implements OnInit {
       const m3Idx = currentMonthIdx;
       const m2Idx = (currentMonthIdx - 1 + 12) % 12;
       const m1Idx = (currentMonthIdx - 2 + 12) % 12;
-
+      
       const y3 = currentYear;
       const y2 = currentMonthIdx - 1 < 0 ? (parseInt(currentYear, 10) - 1).toString() : currentYear;
       const y1 = currentMonthIdx - 2 < 0 ? (parseInt(currentYear, 10) - 1).toString() : currentYear;

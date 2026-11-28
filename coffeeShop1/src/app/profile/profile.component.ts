@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { KUBERA_PUBLIC_PROFILE_LOGIN_PASSWORD, KUBERA_PUBLIC_PROFILE_LOGIN_USER_NAME } from '../common/constanst';
+import { KUBERA_PUBLIC_PROFILE_LOGIN_PASSWORD, KUBERA_PUBLIC_PROFILE_LOGIN_USER_NAME } from '../common/vault';
 import { CustomerService } from '../service/customer.service';
 
 @Component({

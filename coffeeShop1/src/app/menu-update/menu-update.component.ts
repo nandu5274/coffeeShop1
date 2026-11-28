@@ -4,9 +4,11 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { GraphqlService } from '../service/graphql.service';
 import { StockService, StockItem, RecipeIngredient } from '../service/stock.service';
+import {
+  KUBERA_PUBLIC_PROFILE_LOGIN_USER_NAME,
+  KUBERA_PUBLIC_PROFILE_LOGIN_PASSWORD
+} from '../common/vault';
 import { 
-  KUBERA_PUBLIC_PROFILE_LOGIN_USER_NAME, 
-  KUBERA_PUBLIC_PROFILE_LOGIN_PASSWORD,
   KUBERA_ACCOUNT_MENU_GRAPHQL_QUERY_API,
   KUBERA_ACCOUNT_MENU_GRAPHQL_KEY,
   KUBERA_ACCOUNT_MENU_PUBLISH_API,

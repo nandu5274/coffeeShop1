@@ -15,5 +15,6 @@ out-tsc/
 *.js.map
 
 src/app/common/constanst.ts
+src/app/common/vault.ts
 
 

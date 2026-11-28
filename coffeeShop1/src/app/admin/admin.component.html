@@ -57,66 +57,163 @@
 
 <div *ngIf="isAuthenticated">
 
-  <section id="menu" class="menu section-bg" style="padding-top: 9em;">
+  <!-- Side Drawer Backdrop (Mobile / Tablet) -->
+  <div class="drawer-backdrop" *ngIf="isDrawerOpen" (click)="closeDrawer()"></div>
 
-
-    
-    <div style="display: flex; justify-content: flex-end; align-items: center; padding: 0 20px 10px 20px;">
-      <button class="lock-admin-top-btn" (click)="lockAdminPage()" title="Lock Admin Portal">
-        <i class="bi bi-lock-fill"></i> Lock Admin
+  <!-- Side Drawer Navigation Panel -->
+  <aside class="admin-side-drawer" [class.open]="isDrawerOpen" aria-label="Admin navigation">
+    <div class="drawer-header">
+      <div class="brand-badge">
+        <i class="bi bi-shield-lock-fill"></i>
+        <span>Admin Portal</span>
+      </div>
+      <button type="button" class="btn-close-drawer" (click)="closeDrawer()" title="Close Menu">
+        <i class="bi bi-x-lg"></i>
       </button>
     </div>
 
-    <div class="tabs" [class.sticky-tabs]="isSticky">
+    <div class="drawer-menu">
+      <div class="menu-label">NAVIGATION</div>
 
-      <div class="tab tab-btn " (click)="selectTab('inventory')" [class.active]="selectedTab === 'inventory'">Inventory
-      </div>
+      <button type="button" class="drawer-item" [class.active]="selectedTab === 'inventory'" (click)="selectTab('inventory')">
+        <i class="bi bi-sliders item-icon"></i>
+        <div class="item-text">
+          <span class="title">Inventory &amp; Controls</span>
+          <span class="sub">Permissions, KOT &amp; Order Purge</span>
+        </div>
+      </button>
 
-      <div class="tab tab-btn " (click)="selectTab('links')" [class.active]="selectedTab === 'links'">links
-      </div>
+      <button type="button" class="drawer-item" [class.active]="selectedTab === 'links'" (click)="selectTab('links')">
+        <i class="bi bi-link-45deg item-icon"></i>
+        <div class="item-text">
+          <span class="title">System Links</span>
+          <span class="sub">Portal Shortcuts &amp; URLs</span>
+        </div>
+      </button>
+
+      <button type="button" class="drawer-item" [class.active]="selectedTab === 'vault'" (click)="selectTab('vault')">
+        <i class="bi bi-safe2-fill item-icon"></i>
+        <div class="item-text">
+          <span class="title">Password Vault</span>
+          <span class="sub">OTP-Protected Secrets</span>
+        </div>
+      </button>
     </div>
 
+    <div class="drawer-footer">
+      <button type="button" class="btn-drawer-lock" (click)="lockAdminPage()">
+        <i class="bi bi-lock-fill me-2"></i> Lock Admin
+      </button>
+    </div>
+  </aside>
 
-    <div class="tab-content">
-      <div *ngIf="selectedTab === 'inventory'" class="inventory-tab-wrap">
+  <section id="admin-portal" class="admin-section section-bg" style="min-height: 100vh;">
+    <div class="container">
 
-        <div class="inventory-toolbar-card">
-          <div class="toolbar-group">
-            <button type="button" class="inv-btn btn-approve" (click)="approveLogin()" title="Approve Staff Login Permissions">
-              <i class="bi bi-shield-check"></i>
-              <span>Approve Login</span>
-            </button>
-            <button type="button" class="inv-btn btn-revoke" (click)="revokeLogin()" title="Revoke Staff Login Permissions">
-              <i class="bi bi-shield-x"></i>
-              <span>Revoke Login</span>
-            </button>
+      <!-- Top Breadcrumb & Action Bar -->
+      <div class="admin-top-nav-bar glass-panel mb-4 p-2 px-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-3">
+          <button type="button" class="btn-drawer-toggle" (click)="toggleDrawer()" title="Toggle Side Menu">
+            <i class="bi bi-list"></i>
+            <span class="toggle-label d-none d-sm-inline ms-1">Menu</span>
+          </button>
+
+          <nav aria-label="breadcrumb" class="admin-breadcrumb">
+            <ol class="breadcrumb m-0 p-0 align-items-center">
+              <li class="breadcrumb-item">
+                <a (click)="selectTab('inventory')" class="bc-link">
+                  <i class="bi bi-shield-lock me-1"></i> Admin
+                </a>
+              </li>
+              <li class="breadcrumb-item active" aria-current="page">
+                <span *ngIf="selectedTab === 'inventory'"><i class="bi bi-sliders me-1"></i> Inventory &amp; Controls</span>
+                <span *ngIf="selectedTab === 'links'"><i class="bi bi-link-45deg me-1"></i> System Links</span>
+                <span *ngIf="selectedTab === 'vault'"><i class="bi bi-safe2-fill me-1"></i> Password Vault</span>
+              </li>
+            </ol>
+          </nav>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <span class="admin-timeout-pill" title="Session automatically logs out after 2 minutes of inactivity">
+            <i class="bi bi-stopwatch-fill"></i> Auto-logout {{ formatCountdown(adminRemainingSec) }}
+          </span>
+          <button type="button" class="lock-admin-top-btn" (click)="lockAdminPage()" title="Lock Admin Portal">
+            <i class="bi bi-lock-fill"></i> Lock Admin
+          </button>
+        </div>
+      </div>
+
+      <div class="tab-content">
+        <!-- VIEW 1: INVENTORY & ADMIN CONTROLS -->
+        <div *ngIf="selectedTab === 'inventory'" class="inventory-tab-wrap">
+          <div class="section-title" style="padding-top: 0.4em; padding-bottom: 1rem;">
+            <h2>Inventory &amp; Controls</h2>
+            <p class="admin-section-sub">Manage staff order-edit approvals, kitchen KOT triggers, and archived order purging.</p>
           </div>
 
-          <div class="toolbar-group">
-            <button type="button" class="inv-btn btn-trigger" (click)="trigger('n')" title="Trigger KOT N (tk)">
-              <i class="bi bi-bell-slash"></i>
-              <span>tk</span>
-            </button>
-            <button type="button" class="inv-btn btn-trigger" (click)="trigger('y')" title="Trigger KOT Y (ty)">
-              <i class="bi bi-bell"></i>
-              <span>ty</span>
-            </button>
-          </div>
+          <div class="admin-controls-grid">
+            <div class="admin-control-card glass-card">
+              <div class="control-card-head">
+                <div class="control-icon gold"><i class="bi bi-shield-check"></i></div>
+                <div>
+                  <h4>Staff Edit Permissions</h4>
+                  <p>Grant or revoke temporary order editing access across billing counters.</p>
+                </div>
+              </div>
+              <div class="control-card-actions">
+                <button type="button" class="inv-btn btn-approve" (click)="approveLogin()" title="Approve Staff Login Permissions">
+                  <i class="bi bi-shield-check"></i>
+                  <span>Approve Login</span>
+                </button>
+                <button type="button" class="inv-btn btn-revoke" (click)="revokeLogin()" title="Revoke Staff Login Permissions">
+                  <i class="bi bi-shield-x"></i>
+                  <span>Revoke Login</span>
+                </button>
+              </div>
+            </div>
 
-          <div class="toolbar-group">
-            <button type="button" class="inv-btn btn-delete-order" (click)="openDeleteOrderModal('archive')" title="Delete & Archive Order">
-              <i class="bi bi-trash3-fill"></i>
-              <span>Delete Order</span>
-            </button>
+            <div class="admin-control-card glass-card">
+              <div class="control-card-head">
+                <div class="control-icon neutral"><i class="bi bi-bell-fill"></i></div>
+                <div>
+                  <h4>KOT Notification Triggers</h4>
+                  <p>Send manual trigger updates directly to the Hasura KOT endpoint.</p>
+                </div>
+              </div>
+              <div class="control-card-actions">
+                <button type="button" class="inv-btn btn-trigger" (click)="trigger('n')" title="Trigger KOT N (tk)">
+                  <i class="bi bi-bell-slash"></i>
+                  <span>tk (Trigger N)</span>
+                </button>
+                <button type="button" class="inv-btn btn-trigger" (click)="trigger('y')" title="Trigger KOT Y (ty)">
+                  <i class="bi bi-bell"></i>
+                  <span>ty (Trigger Y)</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="admin-control-card glass-card">
+              <div class="control-card-head">
+                <div class="control-icon danger"><i class="bi bi-trash3-fill"></i></div>
+                <div>
+                  <h4>Order Purge &amp; Restore</h4>
+                  <p>Archive or restore an order group and publish sync events to QStash.</p>
+                </div>
+              </div>
+              <div class="control-card-actions">
+                <button type="button" class="inv-btn btn-delete-order" (click)="openDeleteOrderModal('archive')" title="Delete & Archive Order">
+                  <i class="bi bi-trash3-fill"></i>
+                  <span>Delete / Restore Order</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
-      </div>
-
-      <!-- System Links Tab -->
-      <div *ngIf="selectedTab === 'links'" class="system-links-tab">
-        <div class="container" data-aos="fade-up">
-          <div class="section-title" style="padding-top: 1em; padding-bottom: 0px;">
+        <!-- VIEW 2: SYSTEM LINKS -->
+        <div *ngIf="selectedTab === 'links'" class="system-links-tab">
+          <div class="section-title" style="padding-top: 0.4em; padding-bottom: 0px;">
             <h2>System Links</h2>
           </div>
 
@@ -209,10 +306,267 @@
             <i class="bi bi-search empty-icon"></i>
             <h3>No links match your search</h3>
           </div>
-        </div>
+      </div>
+
+      <!-- VIEW 3: PASSWORD VAULT (Strict Email OTP Gate) -->
+      <div *ngIf="selectedTab === 'vault'" class="vault-tab-wrap">
+
+          <!-- Locked OTP Gate -->
+          <div *ngIf="!isVaultUnlocked" class="vault-gate-container">
+            <div class="vault-gate-card glass-card">
+              <div class="vault-gate-badge">
+                <i class="bi bi-safe2-fill"></i>
+              </div>
+              <h2 class="vault-gate-title">Password Vault Locked</h2>
+              <p class="vault-gate-subtitle">
+                Email OTP verification is required to view Cafe Kubera passwords and keys.
+                Code is dispatched strictly to the <strong>registered admin email ID</strong>.
+              </p>
+
+              <div class="vault-alert info" *ngIf="isSendingVaultOtp">
+                <span class="vault-mini-spinner"></span>
+                <span>Sending 6-digit OTP to the <strong>admin email ID</strong>...</span>
+              </div>
+
+              <div class="vault-alert error" *ngIf="vaultOtpError">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                <span>{{ vaultOtpError }}</span>
+              </div>
+
+              <div class="vault-alert success" *ngIf="vaultOtpSuccessMsg">
+                <i class="bi bi-envelope-check-fill"></i>
+                <span>{{ vaultOtpSuccessMsg }}</span>
+              </div>
+
+              <form (submit)="verifyVaultOtp(); $event.preventDefault()" class="vault-otp-form">
+                <label for="vaultOtpInput" class="vault-otp-label">ENTER 6-DIGIT EMAIL OTP</label>
+                <div class="vault-otp-input-wrap">
+                  <i class="bi bi-shield-check field-icon"></i>
+                  <input
+                    type="text"
+                    id="vaultOtpInput"
+                    name="vaultOtpInput"
+                    [(ngModel)]="vaultOtpInput"
+                    maxlength="6"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                    placeholder="Enter 6-digit OTP"
+                    class="vault-otp-input"
+                    [disabled]="isSendingVaultOtp" />
+                </div>
+
+                <div class="vault-otp-actions">
+                  <button
+                    type="submit"
+                    class="btn-unlock-vault"
+                    [disabled]="isSendingVaultOtp || !vaultOtpInput">
+                    <i class="bi bi-unlock-fill"></i>
+                    <span>Verify OTP & Unlock Vault</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="btn-send-vault-otp"
+                    (click)="sendVaultOtp()"
+                    [disabled]="isSendingVaultOtp || vaultResendCooldownSec > 0">
+                    <i class="bi bi-envelope-paper-fill"></i>
+                    <span *ngIf="isSendingVaultOtp">Sending OTP...</span>
+                    <span *ngIf="!isSendingVaultOtp && vaultResendCooldownSec > 0">
+                      Resend OTP ({{ vaultResendCooldownSec }}s)
+                    </span>
+                    <span *ngIf="!isSendingVaultOtp && vaultResendCooldownSec === 0">
+                      {{ vaultOtpSent ? 'Resend OTP' : 'Send OTP to Email' }}
+                    </span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- Unlocked Vault Registry -->
+          <div *ngIf="isVaultUnlocked" class="vault-unlocked-wrap">
+            <div class="vault-header-banner glass-card">
+              <div class="vault-header-left">
+                <div class="vault-title-row">
+                  <i class="bi bi-safe2-fill text-gold"></i>
+                  <h2>Credential Vault</h2>
+                  <span class="vault-source-badge">src/app/common/vault.ts</span>
+                  <span class="vault-timeout-badge" title="Vault automatically locks after 2 minutes">
+                    <i class="bi bi-stopwatch-fill"></i> Auto-lock {{ formatCountdown(vaultRemainingSec) }}
+                  </span>
+                </div>
+                <p>All application passwords, access PINs, and encryption keys are maintained centrally in <code>vault.ts</code>.</p>
+              </div>
+
+              <div class="vault-header-actions">
+                <button
+                  type="button"
+                  class="btn-vault-action"
+                  (click)="toggleRevealAllVaultKeys()"
+                  [disabled]="filteredVaultCredentials.length === 0">
+                  <i class="bi" [class.bi-eye-slash-fill]="areAllFilteredVaultRevealed" [class.bi-eye-fill]="!areAllFilteredVaultRevealed"></i>
+                  <span>{{ areAllFilteredVaultRevealed ? 'Hide All' : 'Show All' }}</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn-vault-lock"
+                  (click)="lockVault()"
+                  title="Lock Vault and require new OTP">
+                  <i class="bi bi-lock-fill"></i>
+                  <span>Lock Vault</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="vault-controls-bar">
+              <div class="vault-pills-group">
+                <button
+                  type="button"
+                  class="pill-btn"
+                  [class.active]="activeVaultCategory === 'all'"
+                  (click)="activeVaultCategory = 'all'">
+                  All ({{ vaultCredentials.length }})
+                </button>
+                <button
+                  type="button"
+                  class="pill-btn"
+                  [class.active]="activeVaultCategory === 'admin'"
+                  (click)="activeVaultCategory = 'admin'">
+                  Admin & Controls
+                </button>
+                <button
+                  type="button"
+                  class="pill-btn"
+                  [class.active]="activeVaultCategory === 'operations'"
+                  (click)="activeVaultCategory = 'operations'">
+                  Operations & Billing
+                </button>
+                <button
+                  type="button"
+                  class="pill-btn"
+                  [class.active]="activeVaultCategory === 'storefront'"
+                  (click)="activeVaultCategory = 'storefront'">
+                  Storefront & Menu
+                </button>
+                <button
+                  type="button"
+                  class="pill-btn"
+                  [class.active]="activeVaultCategory === 'encryption'"
+                  (click)="activeVaultCategory = 'encryption'">
+                  Encryption Keys
+                </button>
+              </div>
+
+              <div class="vault-search-box">
+                <i class="bi bi-search field-icon"></i>
+                <input
+                  type="text"
+                  placeholder="Search password, constant, route..."
+                  [(ngModel)]="vaultSearchQuery" />
+              </div>
+            </div>
+
+            <div class="vault-table-wrap" *ngIf="filteredVaultCredentials.length > 0">
+              <table class="vault-table">
+                <thead>
+                  <tr>
+                    <th class="text-center vault-col-serial vault-hide-mobile">#</th>
+                    <th class="vault-col-name">
+                      <span class="vault-hide-mobile">Credential</span>
+                      <span class="vault-mobile-only">Name</span>
+                    </th>
+                    <th class="vault-col-category vault-hide-mobile">Category</th>
+                    <th class="vault-col-constant vault-hide-mobile">Constant &amp; Used In</th>
+                    <th class="vault-col-username">Username</th>
+                    <th class="vault-col-secret">
+                      <span class="vault-hide-mobile">Password / Key</span>
+                      <span class="vault-mobile-only">Password</span>
+                    </th>
+                    <th class="text-center vault-col-actions vault-hide-mobile">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let item of filteredVaultCredentials; let idx = index">
+                    <td class="text-center vault-serial-cell vault-hide-mobile">{{ idx + 1 }}</td>
+                    <td class="vault-col-name">
+                      <div class="vault-td-title">{{ item.label }}</div>
+                      <div class="vault-td-desc vault-hide-mobile">{{ item.description }}</div>
+                    </td>
+                    <td class="vault-hide-mobile">
+                      <span class="vault-cat-badge" [ngClass]="'cat-' + item.category">
+                        {{ item.categoryLabel }}
+                      </span>
+                    </td>
+                    <td class="vault-hide-mobile">
+                      <code class="meta-code d-inline-block mb-1">{{ item.key }}</code>
+                      <div class="vault-used-in">{{ item.usedIn }}</div>
+                    </td>
+                    <td class="vault-col-username">
+                      <div class="vault-inline-cell" *ngIf="item.username; else noUserTpl">
+                        <code class="vault-user-code">{{ item.username }}</code>
+                        <button
+                          type="button"
+                          class="btn-vault-icon"
+                          [class.copied]="copiedVaultKey === item.key + ':user'"
+                          (click)="copyVaultValue(item.username!, item.key + ':user')"
+                          [title]="copiedVaultKey === item.key + ':user' ? 'Copied!' : 'Copy username'">
+                          <i class="bi" [class.bi-check2]="copiedVaultKey === item.key + ':user'" [class.bi-clipboard]="copiedVaultKey !== item.key + ':user'"></i>
+                        </button>
+                      </div>
+                      <ng-template #noUserTpl>
+                        <span class="vault-na">—</span>
+                      </ng-template>
+                    </td>
+                    <td class="vault-col-secret">
+                      <div class="vault-secret-cell">
+                        <span *ngIf="!isVaultKeyRevealed(item.key)" class="vault-masked">••••••••</span>
+                        <code *ngIf="isVaultKeyRevealed(item.key)" class="vault-secret-code">{{ item.secret }}</code>
+
+                        <div class="vault-row-btns vault-mobile-only">
+                          <ng-container *ngTemplateOutlet="vaultSecretActionsTpl; context: { item: item }"></ng-container>
+                        </div>
+                      </div>
+                    </td>
+                    <td class="text-center vault-hide-mobile">
+                      <div class="vault-row-btns">
+                        <ng-container *ngTemplateOutlet="vaultSecretActionsTpl; context: { item: item }"></ng-container>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <ng-template #vaultSecretActionsTpl let-item="item">
+                <button
+                  type="button"
+                  class="btn-vault-icon"
+                  (click)="toggleVaultKeyReveal(item.key)"
+                  [title]="isVaultKeyRevealed(item.key) ? 'Hide value' : 'Show value'">
+                  <i class="bi" [class.bi-eye-slash-fill]="isVaultKeyRevealed(item.key)" [class.bi-eye-fill]="!isVaultKeyRevealed(item.key)"></i>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn-vault-icon"
+                  [class.copied]="copiedVaultKey === item.key"
+                  (click)="copyVaultValue(item.secret, item.key)"
+                  [title]="copiedVaultKey === item.key ? 'Copied!' : 'Copy secret'">
+                  <i class="bi" [class.bi-check2]="copiedVaultKey === item.key" [class.bi-clipboard]="copiedVaultKey !== item.key"></i>
+                </button>
+              </ng-template>
+            </div>
+
+            <div class="empty-links-state" *ngIf="filteredVaultCredentials.length === 0">
+              <i class="bi bi-search empty-icon"></i>
+              <h3>No vault credentials match your filter</h3>
+            </div>
+          </div>
+
       </div>
 
     </div>
+    </div> <!-- /container -->
 
     <!-- Delete / Archive Order Modal Dialog -->
     <div class="archive-order-modal-overlay" *ngIf="isDeleteOrderModalOpen" (click)="closeDeleteOrderModal()">

@@ -2821,5 +2821,258 @@ input:checked + .slider:before {
   }
 }
 
+/* ==================== PAID ORDERS EMPLOYEE OTP GATE & SESSION BAR ==================== */
+.paid-auth-gate {
+  display: flex;
+  justify-content: center;
+  padding: 28px 16px 60px 16px;
+}
+
+.paid-auth-card {
+  width: 100%;
+  max-width: 440px;
+  background: rgba(20, 18, 15, 0.94);
+  border: 1px solid rgba(205, 164, 94, 0.35);
+  border-radius: 18px;
+  padding: 30px 26px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7), 0 0 28px rgba(205, 164, 94, 0.14);
+  text-align: center;
+
+  .paid-auth-badge {
+    width: 58px;
+    height: 58px;
+    margin: 0 auto 14px auto;
+    border-radius: 50%;
+    background: linear-gradient(135deg, rgba(205, 164, 94, 0.25) 0%, rgba(205, 164, 94, 0.05) 100%);
+    border: 1px solid rgba(205, 164, 94, 0.45);
+    color: #cda45e;
+    font-size: 1.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .paid-auth-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin: 0 0 8px 0;
+  }
+
+  .paid-auth-subtitle {
+    font-size: 0.84rem;
+    color: rgba(255, 255, 255, 0.72);
+    line-height: 1.5;
+    margin: 0 0 18px 0;
+
+    strong {
+      color: #cda45e;
+    }
+  }
+
+  .paid-auth-alert {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 0.81rem;
+    line-height: 1.4;
+    margin-bottom: 16px;
+
+    &.error {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.38);
+      color: #fca5a5;
+    }
+
+    &.success {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.38);
+      color: #6ee7b7;
+    }
+  }
+
+  .paid-auth-form {
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .paid-auth-field-group {
+    .paid-auth-label {
+      display: block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.9px;
+      color: rgba(255, 255, 255, 0.68);
+      margin-bottom: 6px;
+    }
+
+    .paid-auth-input-wrap {
+      position: relative;
+
+      .field-icon {
+        position: absolute;
+        left: 13px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #cda45e;
+        font-size: 1rem;
+      }
+
+      .paid-auth-input {
+        width: 100%;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 10px;
+        padding: 10px 14px 10px 38px;
+        color: #ffffff;
+        font-size: 0.94rem;
+        outline: none;
+        box-sizing: border-box;
+        transition: all 0.2s ease;
+
+        &.has-toggle {
+          padding-right: 40px;
+        }
+
+        &.otp-tracking {
+          letter-spacing: 4px;
+          font-weight: 700;
+
+          &::placeholder {
+            letter-spacing: normal;
+            font-weight: 400;
+          }
+        }
+
+        &:focus {
+          border-color: #cda45e;
+          background: rgba(255, 255, 255, 0.09);
+          box-shadow: 0 0 12px rgba(205, 164, 94, 0.22);
+        }
+      }
+
+      .paid-auth-eye-btn {
+        position: absolute;
+        right: 10px;
+        top: 50%;
+        transform: translateY(-50%);
+        background: transparent;
+        border: none;
+        color: rgba(255, 255, 255, 0.6);
+        cursor: pointer;
+        padding: 4px;
+        margin: 0;
+
+        &:hover {
+          color: #cda45e;
+        }
+      }
+    }
+  }
+
+  .paid-auth-btn-primary {
+    width: 100%;
+    background: linear-gradient(135deg, #cda45e 0%, #b8904f 100%);
+    border: none;
+    color: #0c0b09;
+    font-weight: 700;
+    font-size: 0.88rem;
+    padding: 11px 18px;
+    border-radius: 26px;
+    cursor: pointer;
+    margin: 4px 0 0 0;
+    transition: all 0.2s ease;
+
+    &:hover:not(:disabled) {
+      background: linear-gradient(135deg, #d9b472 0%, #cda45e 100%);
+      transform: translateY(-1px);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  .paid-auth-secondary-row {
+    display: flex;
+    gap: 10px;
+  }
+
+  .paid-auth-btn-secondary {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #f3ede2;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 9px 12px;
+    border-radius: 22px;
+    cursor: pointer;
+    margin: 0;
+    transition: all 0.2s ease;
+
+    &:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(205, 164, 94, 0.45);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+}
+
+.paid-session-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  .paid-session-user,
+  .paid-session-timer {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: 18px;
+    background: rgba(205, 164, 94, 0.14);
+    border: 1px solid rgba(205, 164, 94, 0.35);
+    color: #f3d28e;
+    font-size: 0.78rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .btn-paid-logout {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 12px;
+    border-radius: 18px;
+    background: rgba(220, 53, 69, 0.18);
+    border: 1px solid rgba(220, 53, 69, 0.45);
+    color: #ff7b88;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    margin: 0 !important;
+    flex: 0 0 auto;
+    transition: all 0.2s ease;
+
+    &:hover {
+      background: rgba(220, 53, 69, 0.32);
+      color: #ffffff;
+    }
+  }
+}
+
 
 

@@ -1,11 +1,12 @@
 import { DatePipe } from '@angular/common';
-import { Component, HostListener, ViewChild, OnInit } from '@angular/core';
+import { Component, HostListener, NgZone, ViewChild, OnInit, OnDestroy } from '@angular/core';
 import { of } from 'rxjs';
 import { catchError, timeout } from 'rxjs/operators';
 import { DropboxService } from '../service/dropbox.service';
 import { SharedService } from '../service/shared-service';
 import { HasuraApiService } from '../service/hasura.api.service';
 import { OrderArchiveService } from '../service/order-archive.service';
+import { DataService } from '../service/data.service';
 import {
   ColDef,
   ColGroupDef,
@@ -22,7 +23,15 @@ import { AdminResponseData } from '../interfaces/admin-reponse-data';
 import { WebSocketService } from '../service/WebSocket.service';
 import { OcrService } from '../service/ocr.service';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { PAYMENT_TRIGGER_YOUR_ADMIN_SECRET, KUBERA_HEALTH_MASTER_OTP, ORDER_DELETE_PASSWORD } from '../common/constanst';
+import { PAYMENT_TRIGGER_YOUR_ADMIN_SECRET } from '../common/constanst';
+import {
+  KUBERA_HEALTH_MASTER_OTP,
+  ORDER_DELETE_PASSWORD,
+  VAULT_CREDENTIALS,
+  VAULT_OTP_RECIPIENT_EMAIL,
+  VaultCategory,
+  VaultCredentialEntry
+} from '../common/vault';
 export interface SystemLinkItem {
   title: string;
   path: string;
@@ -39,7 +48,7 @@ export interface SystemLinkItem {
   templateUrl: './admin.component.html',
   styleUrls: ['./admin.component.scss']
 })
-export class AdminComponent implements OnInit {
+export class AdminComponent implements OnInit, OnDestroy {
   // Authentication  // Security Authentication Gate
   public isAuthenticated: boolean = false;
   public passwordInput: string = '';
@@ -66,6 +75,37 @@ export class AdminComponent implements OnInit {
   public activeLinkCategory: string = 'all';
   public linkSearchQuery: string = '';
   public copiedLinkPath: string | null = null;
+  public isDrawerOpen: boolean = false;
+
+  // Vault State (Strict Email-OTP Protected)
+  public readonly vaultCredentials: VaultCredentialEntry[] = VAULT_CREDENTIALS;
+  public isVaultUnlocked: boolean = false;
+  public vaultOtpInput: string = '';
+  public vaultOtpSent: boolean = false;
+  public isSendingVaultOtp: boolean = false;
+  public vaultOtpError: string | null = null;
+  public vaultOtpSuccessMsg: string | null = null;
+  public vaultResendCooldownSec: number = 0;
+  public vaultSearchQuery: string = '';
+  public activeVaultCategory: VaultCategory = 'all';
+  public revealedVaultKeys = new Set<string>();
+  public copiedVaultKey: string | null = null;
+  public adminRemainingSec: number = 120;
+  public vaultRemainingSec: number = 120;
+
+  private generatedVaultOtp: string | null = null;
+  private vaultOtpExpiresAt: number = 0;
+  private vaultFailedAttempts: number = 0;
+  private vaultResendTimer: any = null;
+  private readonly VAULT_OTP_TTL_MS = 5 * 60 * 1000;
+  private readonly VAULT_MAX_ATTEMPTS = 5;
+  private readonly ADMIN_AUTO_LOGOUT_MS = 2 * 60 * 1000;
+  private readonly ADMIN_LAST_ACTIVITY_KEY = 'admin_last_activity_at';
+  private lastAdminActivityAt: number = 0;
+  private lastActivityPersistAt: number = 0;
+  private vaultLastActivityAt: number = 0;
+  private sessionTickTimer: any = null;
+  private removeMouseMoveListener: (() => void) | null = null;
 
   public systemLinks: SystemLinkItem[] = [
     {
@@ -284,18 +324,31 @@ export class AdminComponent implements OnInit {
     private http: HttpClient,
     private sharedService: SharedService,
     private dataService: HasuraApiService,
+    private mailNotifyService: DataService,
     private webSocketService: WebSocketService,
     private ocrService: OcrService,
-    private orderArchiveService: OrderArchiveService
+    private orderArchiveService: OrderArchiveService,
+    private ngZone: NgZone
   ) {}
 
   ngOnInit(): void {
     const sessionAuth = sessionStorage.getItem('admin_authenticated');
-    if (sessionAuth === 'true') {
+    const lastAct = Number(sessionStorage.getItem(this.ADMIN_LAST_ACTIVITY_KEY) || 0);
+    if (sessionAuth === 'true' && lastAct > 0 && Date.now() - lastAct < this.ADMIN_AUTO_LOGOUT_MS) {
       this.isAuthenticated = true;
+      this.lastAdminActivityAt = lastAct;
+      this.adminRemainingSec = Math.max(1, Math.ceil((this.ADMIN_AUTO_LOGOUT_MS - (Date.now() - lastAct)) / 1000));
+      this.startSessionWatcher();
+    } else if (sessionAuth === 'true') {
+      this.lockAdminPage(lastAct > 0 ? 'Session logged out automatically after 2 minutes of inactivity.' : undefined);
     } else {
       this.isAuthenticated = false;
     }
+  }
+
+  ngOnDestroy(): void {
+    this.clearVaultResendTimer();
+    this.stopSessionWatcher();
   }
 
   public verifyAndLogin(): void {
@@ -306,19 +359,134 @@ export class AdminComponent implements OnInit {
     }
 
     if (input === KUBERA_HEALTH_MASTER_OTP) {
+      const now = Date.now();
       this.isAuthenticated = true;
+      this.lastAdminActivityAt = now;
+      this.lastActivityPersistAt = now;
+      this.adminRemainingSec = Math.ceil(this.ADMIN_AUTO_LOGOUT_MS / 1000);
       sessionStorage.setItem('admin_authenticated', 'true');
+      sessionStorage.setItem(this.ADMIN_LAST_ACTIVITY_KEY, String(now));
       this.loginErrorMsg = null;
+      this.passwordInput = '';
+      this.startSessionWatcher();
     } else {
       this.loginErrorMsg = 'Invalid password. Please try again.';
     }
   }
 
-  public lockAdminPage(): void {
+  public lockAdminPage(reasonMsg?: string): void {
+    this.stopSessionWatcher();
     this.isAuthenticated = false;
     sessionStorage.removeItem('admin_authenticated');
+    sessionStorage.removeItem(this.ADMIN_LAST_ACTIVITY_KEY);
+    this.lastAdminActivityAt = 0;
+    this.adminRemainingSec = Math.ceil(this.ADMIN_AUTO_LOGOUT_MS / 1000);
     this.passwordInput = '';
-    this.loginErrorMsg = null;
+    this.loginErrorMsg = reasonMsg || null;
+    this.isDrawerOpen = false;
+    this.lockVault();
+    if (this.selectedTab === 'vault') {
+      this.selectedTab = 'inventory';
+    }
+  }
+
+  public toggleDrawer(): void {
+    this.isDrawerOpen = !this.isDrawerOpen;
+  }
+
+  public closeDrawer(): void {
+    this.isDrawerOpen = false;
+  }
+
+  @HostListener('window:click')
+  @HostListener('window:keydown')
+  @HostListener('window:touchstart')
+  public onUserActivity(): void {
+    this.recordAdminActivity();
+  }
+
+  private recordAdminActivity(): void {
+    if (!this.isAuthenticated) {
+      return;
+    }
+    const now = Date.now();
+    this.lastAdminActivityAt = now;
+    this.adminRemainingSec = Math.ceil(this.ADMIN_AUTO_LOGOUT_MS / 1000);
+    if (now - this.lastActivityPersistAt >= 2000) {
+      this.lastActivityPersistAt = now;
+      sessionStorage.setItem(this.ADMIN_LAST_ACTIVITY_KEY, String(now));
+    }
+    if (this.isVaultUnlocked && this.selectedTab === 'vault') {
+      this.vaultLastActivityAt = now;
+      this.vaultRemainingSec = Math.ceil(this.ADMIN_AUTO_LOGOUT_MS / 1000);
+    }
+  }
+
+  private startSessionWatcher(): void {
+    this.stopSessionWatcher();
+    if (!this.lastAdminActivityAt) {
+      this.lastAdminActivityAt = Date.now();
+    }
+
+    if (typeof window !== 'undefined') {
+      this.ngZone.runOutsideAngular(() => {
+        let lastMoveHandled = 0;
+        const moveHandler = () => {
+          const now = Date.now();
+          if (now - lastMoveHandled < 1000) return;
+          lastMoveHandled = now;
+          if (this.isAuthenticated) {
+            this.ngZone.run(() => this.recordAdminActivity());
+          }
+        };
+        window.addEventListener('mousemove', moveHandler, { passive: true });
+        this.removeMouseMoveListener = () => window.removeEventListener('mousemove', moveHandler);
+      });
+    }
+
+    this.sessionTickTimer = setInterval(() => {
+      if (!this.isAuthenticated) {
+        this.stopSessionWatcher();
+        return;
+      }
+
+      const now = Date.now();
+      const elapsedAdmin = now - this.lastAdminActivityAt;
+      const remAdmin = Math.max(0, Math.ceil((this.ADMIN_AUTO_LOGOUT_MS - elapsedAdmin) / 1000));
+      this.adminRemainingSec = remAdmin;
+
+      if (elapsedAdmin >= this.ADMIN_AUTO_LOGOUT_MS) {
+        this.lockAdminPage('Session logged out automatically after 2 minutes of inactivity.');
+        return;
+      }
+
+      if (this.isVaultUnlocked) {
+        const elapsedVault = now - this.vaultLastActivityAt;
+        this.vaultRemainingSec = Math.max(0, Math.ceil((this.ADMIN_AUTO_LOGOUT_MS - elapsedVault) / 1000));
+        if (elapsedVault >= this.ADMIN_AUTO_LOGOUT_MS) {
+          this.lockVault();
+          this.vaultOtpError = 'Vault locked automatically after 2 minutes. Verify a new OTP to reopen.';
+        }
+      }
+    }, 1000);
+  }
+
+  private stopSessionWatcher(): void {
+    if (this.sessionTickTimer) {
+      clearInterval(this.sessionTickTimer);
+      this.sessionTickTimer = null;
+    }
+    if (this.removeMouseMoveListener) {
+      this.removeMouseMoveListener();
+      this.removeMouseMoveListener = null;
+    }
+  }
+
+  public formatCountdown(totalSec: number): string {
+    const clamped = Math.max(0, Math.floor(totalSec || 0));
+    const mins = Math.floor(clamped / 60);
+    const secs = clamped % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
 
   isSticky: boolean = false;
@@ -327,6 +495,7 @@ export class AdminComponent implements OnInit {
   checkScroll() {
     // Add the 'sticky' class to the tabs when scrolling down, and remove it when scrolling up
     this.isSticky = window.scrollY > 100;
+    this.recordAdminActivity();
   }
 
 
@@ -337,13 +506,206 @@ export class AdminComponent implements OnInit {
   selectTab(tabName: string): void {
 
     this.selectedTab = tabName;
+    this.isDrawerOpen = false;
 
     if (tabName == 'payments') {
       this.getPaymentDetails();
       // this.getUpdatedApprovalWaitingOrders();
     } else if (tabName == 'inventory') {
       //this.getUpdatedPaidOrders();
+    } else if (tabName === 'vault') {
+      if (this.isVaultUnlocked) {
+        this.vaultLastActivityAt = Date.now();
+        this.vaultRemainingSec = Math.ceil(this.ADMIN_AUTO_LOGOUT_MS / 1000);
+      } else {
+        const hasValidOtp = !!this.generatedVaultOtp && Date.now() < this.vaultOtpExpiresAt;
+        if (!hasValidOtp && !this.isSendingVaultOtp) {
+          this.vaultOtpSent = false;
+          this.sendVaultOtp();
+        }
+      }
     }
+  }
+
+  private generateSixDigitOtp(): string {
+    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+      const arr = new Uint32Array(1);
+      window.crypto.getRandomValues(arr);
+      return String(100000 + (arr[0] % 900000));
+    }
+    return String(Math.floor(100000 + Math.random() * 900000));
+  }
+
+  private clearVaultResendTimer(): void {
+    if (this.vaultResendTimer) {
+      clearInterval(this.vaultResendTimer);
+      this.vaultResendTimer = null;
+    }
+  }
+
+  private startVaultResendCooldown(seconds: number): void {
+    this.clearVaultResendTimer();
+    this.vaultResendCooldownSec = seconds;
+    this.vaultResendTimer = setInterval(() => {
+      this.vaultResendCooldownSec = Math.max(0, this.vaultResendCooldownSec - 1);
+      if (this.vaultResendCooldownSec === 0) {
+        this.clearVaultResendTimer();
+      }
+    }, 1000);
+  }
+
+  public sendVaultOtp(): void {
+    if (this.isSendingVaultOtp || this.vaultResendCooldownSec > 0) {
+      return;
+    }
+
+    const otp = this.generateSixDigitOtp();
+    this.generatedVaultOtp = otp;
+    this.vaultOtpExpiresAt = Date.now() + this.VAULT_OTP_TTL_MS;
+    this.vaultFailedAttempts = 0;
+    this.vaultOtpInput = '';
+    this.vaultOtpError = null;
+    this.vaultOtpSuccessMsg = null;
+    this.isSendingVaultOtp = true;
+
+    const mailPayload = {
+      recipient: VAULT_OTP_RECIPIENT_EMAIL,
+      msgBody: `Hello,\n\nYour 6-digit verification OTP to open the Cafe Kubera Password Vault is: ${otp}\n\nThis OTP expires in 5 minutes.\n\nIf you did not request this code, please lock the Admin portal immediately.\n\nThanks,\nCafe Kubera Security`,
+      subject: `${otp} is your Cafe Kubera Password Vault OTP`
+    };
+
+    this.mailNotifyService.SendSimpleMail(mailPayload).pipe(timeout(10000)).subscribe({
+      next: () => {
+        this.isSendingVaultOtp = false;
+        this.vaultOtpSent = true;
+        this.vaultOtpSuccessMsg = 'OTP sent to the registered admin email ID. Check your inbox (valid for 5 min).';
+        this.startVaultResendCooldown(30);
+      },
+      error: () => {
+        this.isSendingVaultOtp = false;
+        this.generatedVaultOtp = null;
+        this.vaultOtpExpiresAt = 0;
+        this.vaultOtpSent = false;
+        this.vaultOtpError = 'Failed to send OTP email. Please verify your connection and try again.';
+      }
+    });
+  }
+
+  public verifyVaultOtp(): void {
+    const entered = (this.vaultOtpInput || '').trim();
+    if (!entered) {
+      this.vaultOtpError = 'Please enter the 6-digit OTP sent to your email.';
+      return;
+    }
+
+    if (!this.generatedVaultOtp || Date.now() > this.vaultOtpExpiresAt) {
+      this.generatedVaultOtp = null;
+      this.vaultOtpExpiresAt = 0;
+      this.vaultOtpSent = false;
+      this.vaultOtpSuccessMsg = null;
+      this.vaultOtpError = 'OTP expired or unavailable. Please click Send OTP for a new code.';
+      return;
+    }
+
+    if (entered === this.generatedVaultOtp) {
+      this.isVaultUnlocked = true;
+      this.vaultLastActivityAt = Date.now();
+      this.vaultRemainingSec = Math.ceil(this.ADMIN_AUTO_LOGOUT_MS / 1000);
+      this.generatedVaultOtp = null;
+      this.vaultOtpExpiresAt = 0;
+      this.vaultOtpSent = false;
+      this.vaultOtpInput = '';
+      this.vaultOtpError = null;
+      this.vaultOtpSuccessMsg = null;
+      this.vaultFailedAttempts = 0;
+      this.revealedVaultKeys.clear();
+      this.clearVaultResendTimer();
+      this.vaultResendCooldownSec = 0;
+      this.recordAdminActivity();
+      return;
+    }
+
+    this.vaultFailedAttempts += 1;
+    if (this.vaultFailedAttempts >= this.VAULT_MAX_ATTEMPTS) {
+      this.generatedVaultOtp = null;
+      this.vaultOtpExpiresAt = 0;
+      this.vaultOtpSent = false;
+      this.vaultOtpSuccessMsg = null;
+      this.vaultOtpError = 'Too many incorrect OTP attempts. Please request a fresh OTP.';
+    } else {
+      this.vaultOtpError = `Invalid OTP (${this.VAULT_MAX_ATTEMPTS - this.vaultFailedAttempts} attempts remaining). Please check your email.`;
+    }
+  }
+
+  public lockVault(): void {
+    this.isVaultUnlocked = false;
+    this.vaultLastActivityAt = 0;
+    this.vaultRemainingSec = Math.ceil(this.ADMIN_AUTO_LOGOUT_MS / 1000);
+    this.generatedVaultOtp = null;
+    this.vaultOtpExpiresAt = 0;
+    this.vaultOtpSent = false;
+    this.vaultOtpInput = '';
+    this.vaultOtpError = null;
+    this.vaultOtpSuccessMsg = null;
+    this.vaultFailedAttempts = 0;
+    this.revealedVaultKeys.clear();
+    this.copiedVaultKey = null;
+    this.clearVaultResendTimer();
+    this.vaultResendCooldownSec = 0;
+  }
+
+  get filteredVaultCredentials(): VaultCredentialEntry[] {
+    const q = (this.vaultSearchQuery || '').toLowerCase().trim();
+    return this.vaultCredentials.filter((entry) => {
+      const matchCat = this.activeVaultCategory === 'all' || entry.category === this.activeVaultCategory;
+      const matchQuery =
+        !q ||
+        entry.label.toLowerCase().includes(q) ||
+        entry.key.toLowerCase().includes(q) ||
+        entry.usedIn.toLowerCase().includes(q) ||
+        entry.categoryLabel.toLowerCase().includes(q) ||
+        entry.description.toLowerCase().includes(q) ||
+        (entry.username || '').toLowerCase().includes(q);
+      return matchCat && matchQuery;
+    });
+  }
+
+  public isVaultKeyRevealed(key: string): boolean {
+    return this.revealedVaultKeys.has(key);
+  }
+
+  public toggleVaultKeyReveal(key: string): void {
+    if (this.revealedVaultKeys.has(key)) {
+      this.revealedVaultKeys.delete(key);
+    } else {
+      this.revealedVaultKeys.add(key);
+    }
+  }
+
+  get areAllFilteredVaultRevealed(): boolean {
+    const list = this.filteredVaultCredentials;
+    return list.length > 0 && list.every((item) => this.revealedVaultKeys.has(item.key));
+  }
+
+  public toggleRevealAllVaultKeys(): void {
+    const list = this.filteredVaultCredentials;
+    if (this.areAllFilteredVaultRevealed) {
+      list.forEach((item) => this.revealedVaultKeys.delete(item.key));
+    } else {
+      list.forEach((item) => this.revealedVaultKeys.add(item.key));
+    }
+  }
+
+  public copyVaultValue(value: string, copyKey: string): void {
+    if (!navigator?.clipboard) return;
+    navigator.clipboard.writeText(value).then(() => {
+      this.copiedVaultKey = copyKey;
+      setTimeout(() => {
+        if (this.copiedVaultKey === copyKey) {
+          this.copiedVaultKey = null;
+        }
+      }, 2200);
+    });
   }
 
 

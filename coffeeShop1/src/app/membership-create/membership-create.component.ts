@@ -5,7 +5,7 @@ import { SharedService } from '../service/shared-service';
 import { DataService } from '../service/data.service';
 import { DatePipe } from '@angular/common';
 import { CustomerService } from '../service/customer.service';
-import { ENCRYPT_KEY } from '../common/constanst';
+import { ENCRYPT_KEY, CRYPTO_AES_SECRET_KEY } from '../common/vault';
 @Component({
   selector: 'app-membership-create',
   templateUrl: './membership-create.component.html',
@@ -87,19 +87,19 @@ export class MembershipCreateComponent {
 
 
   async encryptPassword() {
-    const key = 'your-secret-key'; // Replace with a secure secret key
+    const key = CRYPTO_AES_SECRET_KEY;
     const encrypted = await aesEncrypt(this.password, key);
     this.encryptedPassword = encrypted;
     return encrypted;
   }
   async encryptCapPassword(capPassword: any) {
-    const key = 'your-secret-key'; // Replace with a secure secret key
+    const key = CRYPTO_AES_SECRET_KEY;
     const encrypted = await aesEncrypt(capPassword, key);
     this.encryptedPassword = encrypted;
     return encrypted;
   }
   async decryptPassword(pas: any) {
-    const key = 'your-secret-key'; // Replace with the same secret key used for encryption
+    const key = CRYPTO_AES_SECRET_KEY;
     return aesDecrypt(pas, key);
   }
 

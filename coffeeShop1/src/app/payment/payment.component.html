@@ -120,7 +120,6 @@
   <div class="tabs"   [class.sticky-tabs]="isSticky">
     <div class="tab tab-btn " (click)="selectTab('waiting_order')" [class.active]="selectedTab === 'waiting_order'" >checkout order</div>
     <div class="tab tab-btn " (click)="selectTab('Accepted_order')" [class.active]="selectedTab === 'Accepted_order'">paid order</div>
-    <div class="tab tab-btn " (click)="selectTab('migration')" [class.active]="selectedTab === 'migration'">📦 Dropbox Migration</div>
   </div>
   
   <div class="tab-content">
@@ -214,7 +213,125 @@
     </div>
     <div *ngIf="selectedTab === 'Accepted_order'" >
 
-      <div class="container" data-aos="fade-up">
+      <!-- Paid Orders Employee Login + Cafe Kubera Email OTP Gate -->
+      <div *ngIf="!isPaidOrdersUnlocked" class="paid-auth-gate">
+        <div class="paid-auth-card">
+          <div class="paid-auth-badge">
+            <i class="bi bi-shield-lock-fill"></i>
+          </div>
+          <h2 class="paid-auth-title">Paid Orders Authentication</h2>
+          <p class="paid-auth-subtitle" *ngIf="paidOrdersAuthStep === 'credentials'">
+            Sign in with your employee username and password. An OTP will be sent to the Cafe Kubera email ID.
+          </p>
+          <p class="paid-auth-subtitle" *ngIf="paidOrdersAuthStep === 'otp'">
+            Enter the 6-digit verification OTP sent to the Cafe Kubera email ID for <strong>{{ paidOrdersUsername }}</strong>.
+          </p>
+
+          <div class="paid-auth-alert error" *ngIf="paidOrdersAuthError">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            <span>{{ paidOrdersAuthError }}</span>
+          </div>
+
+          <div class="paid-auth-alert success" *ngIf="paidOrdersAuthSuccess">
+            <i class="bi bi-envelope-check-fill"></i>
+            <span>{{ paidOrdersAuthSuccess }}</span>
+          </div>
+
+          <!-- Step 1: Employee Username & Password -->
+          <form *ngIf="paidOrdersAuthStep === 'credentials'" (submit)="submitPaidOrdersCredentials(); $event.preventDefault()" class="paid-auth-form">
+            <div class="paid-auth-field-group">
+              <label for="paidOrdersUsername" class="paid-auth-label">EMPLOYEE USERNAME</label>
+              <div class="paid-auth-input-wrap">
+                <i class="bi bi-person-badge-fill field-icon"></i>
+                <input
+                  type="text"
+                  id="paidOrdersUsername"
+                  name="paidOrdersUsername"
+                  [(ngModel)]="paidOrdersUsername"
+                  placeholder="Enter employee username"
+                  autocomplete="username"
+                  class="paid-auth-input"
+                  [disabled]="paidOrdersAuthLoading" />
+              </div>
+            </div>
+
+            <div class="paid-auth-field-group">
+              <label for="paidOrdersPassword" class="paid-auth-label">PASSWORD</label>
+              <div class="paid-auth-input-wrap">
+                <i class="bi bi-key-fill field-icon"></i>
+                <input
+                  [type]="showPaidOrdersPassword ? 'text' : 'password'"
+                  id="paidOrdersPassword"
+                  name="paidOrdersPassword"
+                  [(ngModel)]="paidOrdersPassword"
+                  placeholder="Enter employee password"
+                  autocomplete="current-password"
+                  class="paid-auth-input has-toggle"
+                  [disabled]="paidOrdersAuthLoading" />
+                <button
+                  type="button"
+                  class="paid-auth-eye-btn"
+                  (click)="showPaidOrdersPassword = !showPaidOrdersPassword"
+                  [title]="showPaidOrdersPassword ? 'Hide password' : 'Show password'"
+                  tabindex="-1">
+                  <i class="bi" [class.bi-eye-slash-fill]="showPaidOrdersPassword" [class.bi-eye-fill]="!showPaidOrdersPassword"></i>
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" class="paid-auth-btn-primary" [disabled]="paidOrdersAuthLoading">
+              <span *ngIf="!paidOrdersAuthLoading"><i class="bi bi-send-fill me-2"></i>Login &amp; Send OTP</span>
+              <span *ngIf="paidOrdersAuthLoading"><i class="bi bi-hourglass-split me-2"></i>Verifying &amp; Sending OTP...</span>
+            </button>
+          </form>
+
+          <!-- Step 2: Cafe Kubera Email OTP Verification -->
+          <form *ngIf="paidOrdersAuthStep === 'otp'" (submit)="verifyPaidOrdersOtp(); $event.preventDefault()" class="paid-auth-form">
+            <div class="paid-auth-field-group">
+              <label for="paidOrdersOtpInput" class="paid-auth-label">6-DIGIT EMAIL OTP</label>
+              <div class="paid-auth-input-wrap">
+                <i class="bi bi-shield-check field-icon"></i>
+                <input
+                  type="text"
+                  id="paidOrdersOtpInput"
+                  name="paidOrdersOtpInput"
+                  [(ngModel)]="paidOrdersOtpInput"
+                  maxlength="6"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  placeholder="Enter 6-digit OTP"
+                  class="paid-auth-input otp-tracking"
+                  [disabled]="paidOrdersAuthLoading" />
+              </div>
+            </div>
+
+            <button type="submit" class="paid-auth-btn-primary" [disabled]="paidOrdersAuthLoading || !paidOrdersOtpInput">
+              <i class="bi bi-unlock-fill me-2"></i>Verify OTP &amp; View Paid Orders
+            </button>
+
+            <div class="paid-auth-secondary-row">
+              <button
+                type="button"
+                class="paid-auth-btn-secondary"
+                (click)="resendPaidOrdersOtp()"
+                [disabled]="paidOrdersAuthLoading || paidOrdersResendCooldownSec > 0">
+                <span *ngIf="paidOrdersResendCooldownSec > 0">Resend OTP ({{ paidOrdersResendCooldownSec }}s)</span>
+                <span *ngIf="paidOrdersResendCooldownSec === 0">Resend OTP</span>
+              </button>
+
+              <button
+                type="button"
+                class="paid-auth-btn-secondary"
+                (click)="backToPaidOrdersCredentials()"
+                [disabled]="paidOrdersAuthLoading">
+                Change User
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="container" data-aos="fade-up" *ngIf="isPaidOrdersUnlocked">
 
         <div class="section-title" style="padding-top: 1em;">
           <h2>Payment</h2>
@@ -228,6 +345,17 @@
                 <div *ngIf="useDatabase" class="date-filter-container">
                   <label for="date-filter">Select Date:</label>
                   <input type="date" id="date-filter" [(ngModel)]="selectedDateFilter" (change)="onDateChange($event)" class="date-picker-input">
+                </div>
+                <div class="paid-session-bar">
+                  <span class="paid-session-user" [title]="'Logged in at: ' + paidOrdersLoggedInTimeDisplay">
+                    <i class="bi bi-person-check-fill"></i> {{ paidOrdersLoggedInUser }}
+                  </span>
+                  <span class="paid-session-timer" title="Auto-logout after 1 hour">
+                    <i class="bi bi-stopwatch-fill"></i> {{ formatPaidOrdersCountdown(paidOrdersRemainingSec) }}
+                  </span>
+                  <button type="button" class="btn-paid-logout" (click)="logoutPaidOrders()" title="Logout Paid Orders">
+                    <i class="bi bi-box-arrow-right"></i> Logout
+                  </button>
                 </div>
               </div>
               
@@ -420,12 +548,6 @@
     </div>
 
 
-    </div>
-    
-    <div *ngIf="selectedTab === 'migration'" >
-      <div class="container" data-aos="fade-up">
-        <app-dropbox-migration></app-dropbox-migration>
-      </div>
     </div>
   </div>
   

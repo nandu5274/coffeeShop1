@@ -387,6 +387,9 @@ export class CaptainPageComponent implements AfterViewInit {
   }
 
   generateAndUploadCSVKitchen(csvOrderTableData: any, orderItemTableDataList: any, order_ref_id: any, id: any) {
+    if (USE_DATABASE) {
+      return;
+    }
     const orderTableFilePath = '/orders/kitchen_orders/orders/' + 'order_' + id + 'order_ref_' + order_ref_id + '.csv';
     const csvOrderTableDataCsv = this.objectsToCsv2([csvOrderTableData]);
     const orderItemTableDataListCsv = this.objectsToCsv2(orderItemTableDataList);
@@ -410,6 +413,9 @@ export class CaptainPageComponent implements AfterViewInit {
   }
 
   generateAndUploadCSV(csvOrderTableData: any, csvOrderItemsTableData: any) {
+    if (USE_DATABASE) {
+      return;
+    }
     const currentDate = new Date();
     const formattedDate = this.datePipe.transform(currentDate, 'yyyy_MM_dd_HH_mm_ss');
     const DateFolder = this.datePipe.transform(currentDate, 'yyyy_MM_dd');

@@ -10,10 +10,15 @@ import { PaidFileOrderDto } from '../dtos/paidFileOrderDto';
 import { DataService } from '../service/data.service';
 import {
   BELL_MSG_TIME_OUT,
+  CAFE_RECEIVING_EMAIL,
   DELIVERY_TABLE_PLACE,
-  KUBERA_PAYMENT_EDIT_LOGIN_PASSWORD,
   USE_DATABASE
 } from '../common/constanst';
+import {
+  KUBERA_PAYMENT_EDIT_LOGIN_PASSWORD,
+  STOCK_ADMIN_PASSWORD,
+  STOCK_ADMIN_USERNAME
+} from '../common/vault';
 import { deliveryDisplayTableNo } from '../common/delivery.utils';
 import { HasuraApiService } from '../service/hasura.api.service';
 import { GraphqlService } from '../service/graphql.service';
@@ -22,7 +27,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { MailService } from '../service/mail.service';
 import { firstValueFrom, forkJoin, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { catchError, timeout } from 'rxjs/operators';
 import { StockService } from '../service/stock.service';
 
 export interface QStashSyncOrderItem {
@@ -99,6 +104,32 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
   searchItemQuery: string = '';
   isSyncingPaid: boolean = false;
 
+  // Paid Orders Employee Login + Email OTP Gate (1-Hour Auto-Logout)
+  isPaidOrdersUnlocked: boolean = false;
+  paidOrdersAuthStep: 'credentials' | 'otp' = 'credentials';
+  paidOrdersUsername: string = '';
+  paidOrdersPassword: string = '';
+  showPaidOrdersPassword: boolean = false;
+  paidOrdersOtpInput: string = '';
+  paidOrdersAuthLoading: boolean = false;
+  paidOrdersAuthError: string | null = null;
+  paidOrdersAuthSuccess: string | null = null;
+  paidOrdersLoggedInUser: string = '';
+  paidOrdersLoggedInTimeDisplay: string = '';
+  paidOrdersRemainingSec: number = 3600;
+  paidOrdersResendCooldownSec: number = 0;
+
+  private paidOrdersGeneratedOtp: string | null = null;
+  private paidOrdersOtpExpiresAt: number = 0;
+  private paidOrdersOtpFailedAttempts: number = 0;
+  private paidOrdersSessionExpiresAt: number = 0;
+  private paidOrdersSessionTimer: any = null;
+  private paidOrdersResendTimer: any = null;
+  private readonly PAID_ORDERS_SESSION_KEY = 'kubera_paid_orders_session';
+  private readonly PAID_ORDERS_SESSION_TTL_MS = 60 * 60 * 1000;
+  private readonly PAID_ORDERS_OTP_TTL_MS = 5 * 60 * 1000;
+  private readonly PAID_ORDERS_OTP_MAX_ATTEMPTS = 5;
+
   bell_msg = "";
   isMergePopupOpen: boolean = false;
   selectedOrderToMerge: any = null;
@@ -141,6 +172,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
     });
 
     this.selectedDateFilter = this.getTodayDateString();
+    this.restorePaidOrdersSession();
     this.getCheckOutOrders();
     //this.getPaidOrders();
     this.graphqlService.getApprovalWaitingOrders().subscribe(
@@ -159,6 +191,8 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
   }
   ngOnDestroy() {
     this.stopRealTimeSummaryPolling();
+    this.clearPaidOrdersSessionTimer();
+    this.clearPaidOrdersResendTimer();
   }
   getTodayDateString(): string {
     const now = new Date();
@@ -363,6 +397,11 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
 
   handleLoginStatus(status: boolean) {
     this.loggedIn = status;
+    if (!status) {
+      this.logoutPaidOrders();
+    } else {
+      this.restorePaidOrdersSession();
+    }
   }
 
 
@@ -615,6 +654,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
   differenceFilterTab: 'discrepancy' | 'all' = 'discrepancy';
 
   async getPaidOrders() {
+    if (!this.ensurePaidOrdersAuthenticated()) return;
     if (this.isSyncingPaid) return;
     this.isSyncingPaid = true;
     this.showPaidSpinner = true;
@@ -894,6 +934,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
   }
 
   onDateChange(event: any) {
+    if (!this.ensurePaidOrdersAuthenticated()) return;
     this.getPaidOrders();
   }
 
@@ -1327,6 +1368,9 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
 
   updatedPaidFiles: any[] = [];
   async getUpdatedPaidOrders() {
+    if (!this.ensurePaidOrdersAuthenticated()) {
+      return;
+    }
     if (USE_DATABASE) {
       this.getPaidOrders();
       return;
@@ -1497,6 +1541,9 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
   }
 
   refreshPaidOrder() {
+    if (!this.ensurePaidOrdersAuthenticated()) {
+      return;
+    }
     if (USE_DATABASE) {
       this.getPaidOrders();
     } else {
@@ -1514,8 +1561,373 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
     if (tabName == 'waiting_order') {
       // this.getUpdatedApprovalWaitingOrders();
     } else if (tabName == 'Accepted_order') {
-      this.getUpdatedPaidOrders();
+      if (this.ensurePaidOrdersAuthenticated()) {
+        this.getUpdatedPaidOrders();
+      }
     }
+  }
+
+  /* ==================== PAID ORDERS EMPLOYEE OTP GATE & 1-HR AUTO-LOGOUT ==================== */
+
+  private decodePaidOrdersEmployeePassword(rawPassword: any): string {
+    if (!rawPassword) return '';
+    const rawStr = String(rawPassword).trim();
+    try {
+      const decoded = atob(rawStr);
+      try {
+        const parsed = JSON.parse(decoded);
+        return typeof parsed === 'string' ? parsed : decoded;
+      } catch {
+        return decoded;
+      }
+    } catch {
+      return rawStr;
+    }
+  }
+
+  private formatIstDateTime(date: Date): string {
+    try {
+      return date.toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+      }) + ' IST';
+    } catch {
+      return date.toISOString();
+    }
+  }
+
+  private generateSixDigitOtp(): string {
+    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+      const arr = new Uint32Array(1);
+      window.crypto.getRandomValues(arr);
+      return String(100000 + (arr[0] % 900000));
+    }
+    return String(Math.floor(100000 + Math.random() * 900000));
+  }
+
+  private clearPaidOrdersSessionTimer(): void {
+    if (this.paidOrdersSessionTimer) {
+      clearInterval(this.paidOrdersSessionTimer);
+      this.paidOrdersSessionTimer = null;
+    }
+  }
+
+  private clearPaidOrdersResendTimer(): void {
+    if (this.paidOrdersResendTimer) {
+      clearInterval(this.paidOrdersResendTimer);
+      this.paidOrdersResendTimer = null;
+    }
+  }
+
+  private startPaidOrdersResendCooldown(seconds: number): void {
+    this.clearPaidOrdersResendTimer();
+    this.paidOrdersResendCooldownSec = seconds;
+    this.paidOrdersResendTimer = setInterval(() => {
+      this.paidOrdersResendCooldownSec = Math.max(0, this.paidOrdersResendCooldownSec - 1);
+      if (this.paidOrdersResendCooldownSec === 0) {
+        this.clearPaidOrdersResendTimer();
+      }
+    }, 1000);
+  }
+
+  private startPaidOrdersSessionWatcher(): void {
+    this.clearPaidOrdersSessionTimer();
+    this.paidOrdersSessionTimer = setInterval(() => {
+      if (!this.isPaidOrdersUnlocked) {
+        this.clearPaidOrdersSessionTimer();
+        return;
+      }
+      const remainingMs = this.paidOrdersSessionExpiresAt - Date.now();
+      this.paidOrdersRemainingSec = Math.max(0, Math.ceil(remainingMs / 1000));
+      if (remainingMs <= 0) {
+        this.logoutPaidOrders('Paid Orders session expired automatically after 1 hour. Please log in again.');
+      }
+    }, 1000);
+  }
+
+  private restorePaidOrdersSession(): void {
+    const raw = sessionStorage.getItem(this.PAID_ORDERS_SESSION_KEY);
+    if (!raw) {
+      return;
+    }
+    try {
+      const parsed = JSON.parse(atob(raw));
+      const expiresAt = Number(parsed?.expiresAt || 0);
+      if (parsed?.username && expiresAt > Date.now()) {
+        this.isPaidOrdersUnlocked = true;
+        this.paidOrdersLoggedInUser = String(parsed.username);
+        this.paidOrdersLoggedInTimeDisplay = String(parsed.loggedInTimeDisplay || '');
+        this.paidOrdersSessionExpiresAt = expiresAt;
+        this.paidOrdersRemainingSec = Math.max(1, Math.ceil((expiresAt - Date.now()) / 1000));
+        this.startPaidOrdersSessionWatcher();
+      } else {
+        sessionStorage.removeItem(this.PAID_ORDERS_SESSION_KEY);
+      }
+    } catch {
+      sessionStorage.removeItem(this.PAID_ORDERS_SESSION_KEY);
+    }
+  }
+
+  public ensurePaidOrdersAuthenticated(): boolean {
+    if (!this.isPaidOrdersUnlocked) {
+      return false;
+    }
+    if (Date.now() >= this.paidOrdersSessionExpiresAt) {
+      this.logoutPaidOrders('Paid Orders session expired automatically after 1 hour. Please log in again.');
+      return false;
+    }
+    return true;
+  }
+
+  public submitPaidOrdersCredentials(): void {
+    const username = (this.paidOrdersUsername || '').trim();
+    const password = this.paidOrdersPassword || '';
+
+    this.paidOrdersAuthError = null;
+    this.paidOrdersAuthSuccess = null;
+
+    if (!username || !password) {
+      this.paidOrdersAuthError = 'Please enter both username and password.';
+      return;
+    }
+
+    // Direct admin access without email OTP verification
+    if (
+      username.toLowerCase() === STOCK_ADMIN_USERNAME.toLowerCase() &&
+      password === STOCK_ADMIN_PASSWORD
+    ) {
+      this.completePaidOrdersLogin(STOCK_ADMIN_USERNAME, false);
+      return;
+    }
+
+    this.paidOrdersAuthLoading = true;
+
+    this.graphqlService.getEmployeeLoginDetailsByUserName(username).subscribe({
+      next: (result: any) => {
+        const employee = result?.data?.kubera_employee_login?.[0];
+        if (!employee) {
+          this.paidOrdersAuthLoading = false;
+          this.paidOrdersAuthError = 'Invalid employee username or password.';
+          return;
+        }
+
+        const dbPassword = this.decodePaidOrdersEmployeePassword(employee.password);
+        if (dbPassword !== password) {
+          this.paidOrdersAuthLoading = false;
+          this.paidOrdersAuthError = 'Invalid employee username or password.';
+          return;
+        }
+
+        const canonicalUsername = String(employee.user_name || username).trim();
+        this.paidOrdersUsername = canonicalUsername;
+        this.sendPaidOrdersOtpEmail(canonicalUsername, false);
+      },
+      error: (err: any) => {
+        this.paidOrdersAuthLoading = false;
+        console.error('Error verifying employee login for Paid Orders:', err);
+        this.paidOrdersAuthError = 'Unable to verify employee credentials right now. Please try again.';
+      }
+    });
+  }
+
+  public resendPaidOrdersOtp(): void {
+    if (this.paidOrdersAuthLoading || this.paidOrdersResendCooldownSec > 0) {
+      return;
+    }
+    const username = (this.paidOrdersUsername || '').trim();
+    if (!username) {
+      this.backToPaidOrdersCredentials();
+      return;
+    }
+    this.paidOrdersAuthError = null;
+    this.paidOrdersAuthSuccess = null;
+    this.paidOrdersAuthLoading = true;
+    this.sendPaidOrdersOtpEmail(username, true);
+  }
+
+  private sendPaidOrdersOtpEmail(username: string, isResend: boolean): void {
+    const otp = this.generateSixDigitOtp();
+    const requestTimeIst = this.formatIstDateTime(new Date());
+
+    this.paidOrdersGeneratedOtp = otp;
+    this.paidOrdersOtpExpiresAt = Date.now() + this.PAID_ORDERS_OTP_TTL_MS;
+    this.paidOrdersOtpFailedAttempts = 0;
+    this.paidOrdersOtpInput = '';
+
+    const mailPayload = {
+      recipient: CAFE_RECEIVING_EMAIL,
+      subject: `${otp} is OTP for Paid Orders Login (${username})`,
+      msgBody:
+        `Hello Cafe Kubera Team,\n\n` +
+        `An employee ${isResend ? 're-requested' : 'requested'} OTP verification to access Payment -> Paid Orders.\n\n` +
+        `Employee Username: ${username}\n` +
+        `Request Time (IST): ${requestTimeIst}\n` +
+        `Verification OTP: ${otp}\n` +
+        `(OTP expires in 5 minutes. Paid Orders access auto-logs out after 1 hour.)\n\n` +
+        `Thanks,\nCafe Kubera POS`
+    };
+
+    this.dataService.SendSimpleMail(mailPayload).pipe(timeout(10000)).subscribe({
+      next: () => {
+        this.paidOrdersAuthLoading = false;
+        this.paidOrdersAuthStep = 'otp';
+        this.paidOrdersAuthError = null;
+        this.paidOrdersAuthSuccess = `6-digit OTP sent to the Cafe Kubera email ID (valid for 5 min).`;
+        this.startPaidOrdersResendCooldown(30);
+      },
+      error: (err: any) => {
+        this.paidOrdersAuthLoading = false;
+        this.paidOrdersGeneratedOtp = null;
+        this.paidOrdersOtpExpiresAt = 0;
+        console.error('Error sending Paid Orders OTP mail:', err);
+        this.paidOrdersAuthError = 'Failed to send OTP to the Cafe Kubera email ID. Please check connection and try again.';
+      }
+    });
+  }
+
+  public verifyPaidOrdersOtp(): void {
+    const entered = (this.paidOrdersOtpInput || '').trim();
+    this.paidOrdersAuthError = null;
+
+    if (!entered) {
+      this.paidOrdersAuthError = 'Please enter the 6-digit OTP sent to the Cafe Kubera email ID.';
+      return;
+    }
+
+    if (!this.paidOrdersGeneratedOtp || Date.now() > this.paidOrdersOtpExpiresAt) {
+      this.paidOrdersGeneratedOtp = null;
+      this.paidOrdersOtpExpiresAt = 0;
+      this.paidOrdersAuthSuccess = null;
+      this.paidOrdersAuthError = 'OTP expired. Please click Resend OTP for a new verification code.';
+      return;
+    }
+
+    if (entered !== this.paidOrdersGeneratedOtp) {
+      this.paidOrdersOtpFailedAttempts += 1;
+      if (this.paidOrdersOtpFailedAttempts >= this.PAID_ORDERS_OTP_MAX_ATTEMPTS) {
+        this.paidOrdersGeneratedOtp = null;
+        this.paidOrdersOtpExpiresAt = 0;
+        this.paidOrdersAuthSuccess = null;
+        this.paidOrdersAuthError = 'Too many invalid OTP attempts. Please resend a fresh OTP.';
+      } else {
+        this.paidOrdersAuthError = `Invalid OTP (${this.PAID_ORDERS_OTP_MAX_ATTEMPTS - this.paidOrdersOtpFailedAttempts} attempts remaining).`;
+      }
+      return;
+    }
+
+    const loggedUser = (this.paidOrdersUsername || '').trim();
+    this.completePaidOrdersLogin(loggedUser, true);
+  }
+
+  /** Unlocks Paid Orders, starts 1-hour auto-logout timer, and optionally sends login audit mail. */
+  private completePaidOrdersLogin(loggedUser: string, sendAuditMail: boolean): void {
+    const now = Date.now();
+    const expiresAt = now + this.PAID_ORDERS_SESSION_TTL_MS;
+    const loginTimeIst = this.formatIstDateTime(new Date(now));
+    const expireTimeIst = this.formatIstDateTime(new Date(expiresAt));
+
+    this.isPaidOrdersUnlocked = true;
+    this.paidOrdersLoggedInUser = loggedUser;
+    this.paidOrdersLoggedInTimeDisplay = loginTimeIst;
+    this.paidOrdersSessionExpiresAt = expiresAt;
+    this.paidOrdersRemainingSec = Math.ceil(this.PAID_ORDERS_SESSION_TTL_MS / 1000);
+
+    this.paidOrdersGeneratedOtp = null;
+    this.paidOrdersOtpExpiresAt = 0;
+    this.paidOrdersOtpFailedAttempts = 0;
+    this.paidOrdersPassword = '';
+    this.paidOrdersOtpInput = '';
+    this.paidOrdersAuthError = null;
+    this.paidOrdersAuthSuccess = null;
+    this.paidOrdersAuthLoading = false;
+    this.clearPaidOrdersResendTimer();
+    this.paidOrdersResendCooldownSec = 0;
+
+    sessionStorage.setItem(
+      this.PAID_ORDERS_SESSION_KEY,
+      btoa(JSON.stringify({
+        username: loggedUser,
+        loggedInTimeDisplay: loginTimeIst,
+        expiresAt
+      }))
+    );
+
+    this.startPaidOrdersSessionWatcher();
+    if (sendAuditMail) {
+      this.sendPaidOrdersLoginAuditEmail(loggedUser, loginTimeIst, expireTimeIst);
+    }
+    this.getUpdatedPaidOrders();
+  }
+
+  private sendPaidOrdersLoginAuditEmail(username: string, loginTimeIst: string, expireTimeIst: string): void {
+    const auditPayload = {
+      recipient: CAFE_RECEIVING_EMAIL,
+      subject: `Paid Orders Login Alert: ${username} (${loginTimeIst})`,
+      msgBody:
+        `Hello Cafe Kubera Team,\n\n` +
+        `An employee successfully logged into Payment -> Paid Orders.\n\n` +
+        `Employee Username: ${username}\n` +
+        `Logged In Time (IST): ${loginTimeIst}\n` +
+        `Auto-Logout Scheduled At (IST): ${expireTimeIst} (1 hour session)\n\n` +
+        `Thanks,\nCafe Kubera POS`
+    };
+
+    this.dataService.SendSimpleMail(auditPayload).pipe(catchError(() => of(null))).subscribe();
+  }
+
+  public backToPaidOrdersCredentials(): void {
+    this.paidOrdersAuthStep = 'credentials';
+    this.paidOrdersGeneratedOtp = null;
+    this.paidOrdersOtpExpiresAt = 0;
+    this.paidOrdersOtpInput = '';
+    this.paidOrdersAuthError = null;
+    this.paidOrdersAuthSuccess = null;
+    this.clearPaidOrdersResendTimer();
+    this.paidOrdersResendCooldownSec = 0;
+  }
+
+  public logoutPaidOrders(reasonMsg?: string): void {
+    this.clearPaidOrdersSessionTimer();
+    this.clearPaidOrdersResendTimer();
+    this.isPaidOrdersUnlocked = false;
+    this.paidOrdersAuthStep = 'credentials';
+    this.paidOrdersPassword = '';
+    this.paidOrdersOtpInput = '';
+    this.paidOrdersGeneratedOtp = null;
+    this.paidOrdersOtpExpiresAt = 0;
+    this.paidOrdersOtpFailedAttempts = 0;
+    this.paidOrdersLoggedInUser = '';
+    this.paidOrdersLoggedInTimeDisplay = '';
+    this.paidOrdersSessionExpiresAt = 0;
+    this.paidOrdersRemainingSec = Math.ceil(this.PAID_ORDERS_SESSION_TTL_MS / 1000);
+    this.paidOrdersResendCooldownSec = 0;
+    this.paidOrdersAuthLoading = false;
+    this.paidOrdersAuthSuccess = null;
+    this.paidOrdersAuthError = reasonMsg || null;
+    sessionStorage.removeItem(this.PAID_ORDERS_SESSION_KEY);
+
+    this.stopRealTimeSummaryPolling();
+    this.showItemsSummaryPopup = false;
+    this.isDifferencePopupOpen = false;
+    this.paidOrderList = [];
+    this.paidFiles = [];
+    this.dailyPaymentsList = [];
+    this.lastFetchedDate = '';
+    this.resetSaleTotals();
+  }
+
+  public formatPaidOrdersCountdown(totalSec: number): string {
+    const clamped = Math.max(0, Math.floor(totalSec || 0));
+    const hrs = Math.floor(clamped / 3600);
+    const mins = Math.floor((clamped % 3600) / 60);
+    const secs = clamped % 60;
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
 
   isSticky: boolean = false;

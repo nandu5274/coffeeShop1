@@ -5,6 +5,7 @@ import { SharedService } from '../service/shared-service';
 import { DataService } from '../service/data.service';
 import { GraphqlService } from '../service/graphql.service';
 import { DatePipe } from '@angular/common';
+import { CRYPTO_AES_SECRET_KEY } from '../common/vault';
 
 @Component({
   selector: 'app-login',
@@ -82,19 +83,19 @@ export class PaymentLoginComponent {
 
 
   async encryptPassword() {
-    const key = 'your-secret-key'; // Replace with a secure secret key
+    const key = CRYPTO_AES_SECRET_KEY;
     const encrypted = await aesEncrypt(this.password, key);
     this.encryptedPassword = encrypted;
     return encrypted;
   }
   async encryptCapPassword(capPassword:any) {
-    const key = 'your-secret-key'; // Replace with a secure secret key
+    const key = CRYPTO_AES_SECRET_KEY;
     const encrypted = await aesEncrypt(capPassword, key);
     this.encryptedPassword = encrypted;
     return encrypted;
   }
   async decryptPassword(pas: any) {
-    const key = 'your-secret-key'; // Replace with the same secret key used for encryption
+    const key = CRYPTO_AES_SECRET_KEY;
     return aesDecrypt(pas, key);
   }
 
