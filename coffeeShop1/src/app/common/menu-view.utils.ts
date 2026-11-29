@@ -37,8 +37,10 @@ export function computePinnedMenuGamesBar(
   }
 
   const subheader = document.querySelector('.delivery-subheader') as HTMLElement | null;
+  const pwaOwnerBar = document.querySelector('.pwa-owner-topbar') as HTMLElement | null;
   const header = document.getElementById('header');
-  const dockEl = subheader || header;
+  const headerVisible = header && header.getBoundingClientRect().height > 0 ? header : null;
+  const dockEl = subheader || pwaOwnerBar || headerVisible;
   const headerBottom = dockEl ? Math.max(0, Math.round(dockEl.getBoundingClientRect().bottom)) : 58;
 
   const anchorRect = anchorEl.getBoundingClientRect();

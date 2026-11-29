@@ -31,6 +31,11 @@ const routes: Routes = [
     loadChildren: () => import('./games/games.module').then((m) => m.GamesModule)
   },
   {
+    path: 'owner',
+    loadComponent: () =>
+      import('./owner-portal/owner-portal.component').then((m) => m.OwnerPortalComponent)
+  },
+  {
     path: 'captain',
     loadChildren: () => import('./captain-page/captain-page.module').then((m) => m.CaptainPageModule)
   },

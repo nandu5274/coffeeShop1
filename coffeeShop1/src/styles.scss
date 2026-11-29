@@ -116,6 +116,24 @@ body.games-fullscreen app-footer {
   display: none !important;
 }
 
+/* Installed PWA Owner App Top Home Bar Offsets */
+body.has-pwa-owner-bar {
+  padding-top: calc(44px + env(safe-area-inset-top, 0px)) !important;
+}
+
+body.has-pwa-owner-bar .admin-login-overlay {
+  top: calc(44px + env(safe-area-inset-top, 0px)) !important;
+  height: calc(100vh - 44px - env(safe-area-inset-top, 0px)) !important;
+}
+
+body.has-pwa-owner-bar .da-top {
+  top: calc(44px + env(safe-area-inset-top, 0px)) !important;
+}
+
+body.has-pwa-owner-bar .games-fullscreen-shell {
+  height: calc(100dvh - 44px - env(safe-area-inset-top, 0px)) !important;
+}
+
 /* Extra top space when delivery address sub-header is visible */
 body.has-delivery-subheader {
   --delivery-subheader-offset: 2.15rem;

@@ -1,5 +1,54 @@
 <div class="main-container">
 
+  <!-- Persistent Owner Home Top Bar (Only shown inside installed PWA when Owner/Admin role is active) -->
+  <header class="pwa-owner-topbar" *ngIf="showPwaOwnerBar">
+    <button
+      type="button"
+      class="pot-home-btn"
+      (click)="goToOwnerHome()"
+      aria-label="Back to Owner Home"
+    >
+      <i class="bi bi-house-door-fill"></i>
+      <span>Home</span>
+    </button>
+
+    <span class="pot-page-title">{{ pwaOwnerPageTitle }}</span>
+
+    <button
+      type="button"
+      class="pot-role-btn"
+      (click)="switchPwaRole()"
+      title="Switch between Admin / Owner and Customer"
+    >
+      <i class="bi bi-arrow-left-right"></i>
+      <span>Role</span>
+    </button>
+  </header>
+
+  <!-- App-Only First Launch Role Prompt (Admin / Owner vs Customer) -->
+  <div class="pwa-role-gate" *ngIf="showPwaRoleGate">
+    <div class="pwa-role-card">
+      <div class="prg-mark" aria-hidden="true">CK</div>
+      <span class="prg-kicker">CAFE KUBERA APP</span>
+      <h2>Choose Mode</h2>
+      <p class="prg-sub">Select how you want to use the Cafe Kubera app</p>
+
+      <div class="prg-grid">
+        <button type="button" class="prg-box customer-box" (click)="choosePwaRole('customer')">
+          <span class="prg-icon"><i class="bi bi-cup-hot-fill"></i></span>
+          <strong>Customer</strong>
+          <small>Open regular homepage, menu, delivery &amp; games</small>
+        </button>
+
+        <button type="button" class="prg-box owner-box" (click)="choosePwaRole('owner')">
+          <span class="prg-icon"><i class="bi bi-shield-lock-fill"></i></span>
+          <strong>Admin / Owner</strong>
+          <small>Open Captain, Payment, Admin &amp; Dashboard portals</small>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!--  below code is for popups -->
 
   <!--  below code is for popups -->

@@ -1,0 +1,68 @@
+<section class="owner-hub-shell">
+  <header class="owner-hub-header">
+    <div class="oh-brand">
+      <span class="oh-mark" aria-hidden="true">CK</span>
+      <div class="oh-titles">
+        <span class="oh-kicker">CAFE KUBERA APP</span>
+        <h1>Owner &amp; Admin Hub</h1>
+      </div>
+    </div>
+
+    <div class="oh-actions">
+      <button type="button" class="oh-btn ghost" (click)="openCustomerStorefront()">
+        <i class="bi bi-cup-hot-fill"></i>
+        <span>Customer</span>
+      </button>
+      <button type="button" class="oh-btn gold" (click)="switchToRolePrompt()">
+        <i class="bi bi-arrow-left-right"></i>
+        <span>Switch Role</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="owner-hub-body">
+    <div class="oh-section-head">
+      <span>CORE WORKSPACE</span>
+      <small>Tap any portal to open</small>
+    </div>
+
+    <div class="owner-primary-grid">
+      <button
+        *ngFor="let box of primaryBoxes"
+        type="button"
+        class="owner-box primary-box"
+        [ngClass]="'accent-' + box.accent"
+        (click)="openPortal(box)"
+      >
+        <div class="box-top">
+          <span class="box-icon"><i class="bi" [ngClass]="box.icon"></i></span>
+          <span class="box-badge" *ngIf="box.badge">{{ box.badge }}</span>
+        </div>
+        <h2>{{ box.title }}</h2>
+        <p>{{ box.subtitle }}</p>
+        <span class="box-go">Open →</span>
+      </button>
+    </div>
+
+    <div class="oh-section-head secondary-head">
+      <span>OPERATIONS &amp; CAFE TOOLS</span>
+    </div>
+
+    <div class="owner-secondary-grid">
+      <button
+        *ngFor="let box of secondaryBoxes"
+        type="button"
+        class="owner-box compact-box"
+        [ngClass]="'accent-' + box.accent"
+        (click)="openPortal(box)"
+      >
+        <span class="compact-icon"><i class="bi" [ngClass]="box.icon"></i></span>
+        <div class="compact-copy">
+          <strong>{{ box.title }}</strong>
+          <span>{{ box.subtitle }}</span>
+        </div>
+        <i class="bi bi-chevron-right compact-arrow" aria-hidden="true"></i>
+      </button>
+    </div>
+  </main>
+</section>

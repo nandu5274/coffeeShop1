@@ -1,11 +1,11 @@
 {
-  "name": "cofeeshop1",
-  "short_name": "cofeeshop1",
-  "theme_color": "#1976d2",
-  "background_color": "#fafafa",
+  "name": "Cafe Kubera",
+  "short_name": "Cafe Kubera",
+  "theme_color": "#1a1814",
+  "background_color": "#0c0b09",
   "display": "standalone",
   "scope": "./",
-  "start_url": "./",
+  "start_url": "./?pwa=1",
   "icons": [
     {
       "src": "assets/icons/icon-72x72.png",

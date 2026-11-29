@@ -1,132 +1,93 @@
- <!-- ======= Top Bar ======= -->
+<!-- ======= Top Bar ======= -->
 
 
- 
 
- <div  *ngIf="showSpinner"  class="spinner-overlay">
+
+<div *ngIf="showSpinner" class="spinner-overlay">
   <div class="spinner"></div>
 </div>
 
- <div id="topbar" class="d-flex align-items-center fixed-top">
-    <div class="container d-flex justify-content-center justify-content-md-between">
+<div id="topbar" class="d-flex align-items-center fixed-top">
+  <div class="container d-flex justify-content-center justify-content-md-between">
 
-      <div class="contact-info d-flex align-items-center">
-        <i class="bi bi-phone d-flex align-items-center"><span>+91 9652544239</span></i>
-        <i class="bi bi-clock d-flex align-items-center ms-4"><span> Mon-Sun: 9AM - 1AM</span></i>
-      </div>
+    <div class="contact-info d-flex align-items-center">
+      <i class="bi bi-phone d-flex align-items-center"><span>+91 9652544239</span></i>
+      <i class="bi bi-clock d-flex align-items-center ms-4"><span> Mon-Sun: 9AM - 1AM</span></i>
+    </div>
 
-      <div class="languages d-none d-md-flex align-items-center">
-        <ul>
-          <li>En</li>
-          <li><a href="#">De</a></li>
-        </ul>
-      </div>
+    <div class="languages d-none d-md-flex align-items-center">
+      <ul>
+        <li>En</li>
+        <li><a href="#">De</a></li>
+      </ul>
     </div>
   </div>
+</div>
 
-  <!-- ======= Header ======= -->
-  <header id="header" class="fixed-top d-flex align-items-cente">
-    <div class="container-fluid container-xl d-flex align-items-center justify-content-lg-between">
+<!-- ======= Header ======= -->
+<header id="header" class="fixed-top d-flex align-items-cente">
+  <div class="container-fluid container-xl d-flex align-items-center justify-content-lg-between">
 
-      <h1 class="logo me-auto me-lg-0"><a routerLink="/">Cafe Kubera</a></h1>
-      <!-- Uncomment below if you prefer to use an image logo -->
-      <!-- <a href="index.html" class="logo me-auto me-lg-0"><img src="assets/img/logo.png" alt="" class="img-fluid"></a>-->
+    <h1 class="logo me-auto me-lg-0"><a routerLink="/">Cafe Kubera</a></h1>
+    <!-- Uncomment below if you prefer to use an image logo -->
+    <!-- <a href="index.html" class="logo me-auto me-lg-0"><img src="assets/img/logo.png" alt="" class="img-fluid"></a>-->
 
-      <nav id="navbar" class="navbar order-last order-lg-0">
-        <ul>
-          <li class="mobile-nav-brand d-lg-none">
-            <div class="brand-inner">
-              <span class="brand-title">Cafe Kubera</span>
-              <span class="brand-subtitle">Luxury Coffee & Dining</span>
-            </div>
-          </li>
-          <li><a class="nav-link scrollto" href="#hero" [class.active]="isOtherItemsActive" (click)="navigateToMenu('hero')"><i class="bi bi-house-door me-2 d-lg-none"></i>Home</a></li>
-          <li><a class="nav-link scrollto" href="#about" [class.active]="isOtherItemsActive"  (click)="navigateToMenu('about')" ><i class="bi bi-info-circle me-2 d-lg-none"></i>About</a></li>
-          <li><a  *ngIf="showMenu" class="nav-link scrollto" href="#menu"  [class.active]="isMenuActive" (click)="navigateToMenu('menu')" ><i class="bi bi-journal-richtext me-2 d-lg-none"></i>Menu</a></li>
-          <li><a class="nav-link scrollto" href="#membership" [class.active]="isOtherItemsActive" (click)="navigateToMenu('membership')"><i class="bi bi-card-heading me-2 d-lg-none"></i>Membership</a></li>
-          <li><a class="nav-link scrollto" href="#contact"  [class.active]="isOtherItemsActive"  (click)="navigateToMenu('contact')"  ><i class="bi bi-envelope me-2 d-lg-none"></i>Contact</a></li>
-          <li><a class="nav-link scrollto" href="#book-a-table" [class.active]="isOtherItemsActive" (click)="navigateToMenu('book-a-table'); $event.preventDefault()"><i class="bi bi-calendar-check me-2 d-lg-none"></i>Book Table</a></li>
-          <li><a class="nav-link" routerLink="/ar-view" (click)="closeMobileNav()" style="color: #cda45e; font-weight: 600;"><i class="fa fa-cube me-2"></i>AR View</a></li>
-          <li><a class="nav-link" routerLink="/games" (click)="closeMobileNav()" style="color: #cda45e; font-weight: 600;"><i class="bi bi-controller me-2"></i>Games</a></li>
-          <li *ngIf="!diable_login_btn && !isLoggedIn" class="nav-login-item">
-            <a class="nav-link nav-login-link" (click)="openCustomerLoginModal(); $event.preventDefault()"><i class="bi bi-person me-2 d-lg-none"></i>Login</a>
-          </li>
-          <li *ngIf="!diable_login_btn && isLoggedIn" class="nav-login-item">
-            <a class="nav-link" (click)="navigateToProfile(); $event.preventDefault()"><i class="bi bi-person-circle me-2 d-lg-none"></i>Profile</a>
-          </li>
-          <li *ngIf="!diable_login_btn && isLoggedIn" class="nav-login-item">
-            <a class="nav-link" (click)="onSignOut(); $event.preventDefault()"><i class="bi bi-box-arrow-right me-2 d-lg-none"></i>Sign Out</a>
-          </li>
-        </ul>
-        <i class="bi bi-list mobile-nav-toggle"></i>
-      </nav><!-- .navbar -->
-   
-     
-      <div class="d-flex cart-trigger-wrap" *ngIf="showMenu || showCartIcon"> 
-  
-          <a class="cart-trigger" (click)="toggleModal(); $event.stopPropagation()" aria-label="Open cart">
-            <i class="bi bi-bag-fill cart-bag" aria-hidden="true"></i>
-            <span class="iconClass cart-badge" *ngIf="cartCount > 0">{{ cartCount }}</span>
-          </a>
-      
-        <!-- <img src="assets/img/cart.png" class="cart"  alt="">  -->
-      </div>
-
-      <!-- Logged-in avatar stays in header; Login lives in the sidebar / nav menu -->
-      <div class="d-flex align-items-center header-right-actions" *ngIf="!diable_login_btn && !showDeliverySubheader && isLoggedIn">
-        <div class="user-dropdown">
-          <div class="user-initial" (click)="toggleDropdown()">
-            {{ userInitial }}
+    <nav id="navbar" class="navbar order-last order-lg-0">
+      <ul>
+        <li class="mobile-nav-brand d-lg-none">
+          <div class="brand-inner">
+            <span class="brand-title">Cafe Kubera</span>
+            <span class="brand-subtitle">Luxury Coffee & Dining</span>
           </div>
-          <div *ngIf="isDropdownOpen" class="customer-dropdown-menu glass-panel">
-            <div class="dropdown-name">{{ customerName }}</div>
-            <hr class="dropdown-divider">
-            <a (click)="navigateToProfile()">Profile</a>
-            <a (click)="onSignOut()">Sign Out</a>
-          </div>
-        </div>
-      </div>
+        </li>
+        <li><a class="nav-link scrollto" href="#hero" [class.active]="isOtherItemsActive"
+            (click)="navigateToMenu('hero')"><i class="bi bi-house-door me-2 d-lg-none"></i>Home</a></li>
+        <li><a class="nav-link scrollto" href="#about" [class.active]="isOtherItemsActive"
+            (click)="navigateToMenu('about')"><i class="bi bi-info-circle me-2 d-lg-none"></i>About</a></li>
+        <li><a *ngIf="showMenu" class="nav-link scrollto" href="#menu" [class.active]="isMenuActive"
+            (click)="navigateToMenu('menu')"><i class="bi bi-journal-richtext me-2 d-lg-none"></i>Menu</a></li>
+        <li><a class="nav-link scrollto" href="#membership" [class.active]="isOtherItemsActive"
+            (click)="navigateToMenu('membership')"><i class="bi bi-card-heading me-2 d-lg-none"></i>Membership</a></li>
+        <li><a class="nav-link scrollto" href="#contact" [class.active]="isOtherItemsActive"
+            (click)="navigateToMenu('contact')"><i class="bi bi-envelope me-2 d-lg-none"></i>Contact</a></li>
+        <li><a class="nav-link scrollto" href="#book-a-table" [class.active]="isOtherItemsActive"
+            (click)="navigateToMenu('book-a-table'); $event.preventDefault()"><i
+              class="bi bi-calendar-check me-2 d-lg-none"></i>Book Table</a></li>
+        <li><a class="nav-link" routerLink="/ar-view" (click)="closeMobileNav()"
+            style="color: #cda45e; font-weight: 600;"><i class="fa fa-cube me-2"></i>AR View</a></li>
+        <li><a class="nav-link" routerLink="/games" (click)="closeMobileNav()"
+            style="color: #cda45e; font-weight: 600;"><i class="bi bi-controller me-2"></i>Games</a></li>
+        <li *ngIf="!diable_login_btn && !isLoggedIn" class="nav-login-item">
+          <a class="nav-link nav-login-link" (click)="openCustomerLoginModal(); $event.preventDefault()"><i
+              class="bi bi-person me-2 d-lg-none"></i>Login</a>
+        </li>
+        <li *ngIf="!diable_login_btn && isLoggedIn" class="nav-login-item">
+          <a class="nav-link" (click)="navigateToProfile(); $event.preventDefault()"><i
+              class="bi bi-person-circle me-2 d-lg-none"></i>Profile</a>
+        </li>
+        <li *ngIf="!diable_login_btn && isLoggedIn" class="nav-login-item">
+          <a class="nav-link" (click)="onSignOut(); $event.preventDefault()"><i
+              class="bi bi-box-arrow-right me-2 d-lg-none"></i>Sign Out</a>
+        </li>
+      </ul>
+      <i class="bi bi-list mobile-nav-toggle"></i>
+    </nav><!-- .navbar -->
 
-     <a href="#book-a-table" class="book-a-table-btn scrollto d-flex" (click)="navigateToMenu('book-a-table'); $event.preventDefault()">Book Table</a>
-     
+
+    <div class="d-flex cart-trigger-wrap" *ngIf="showMenu || showCartIcon">
+
+      <a class="cart-trigger" (click)="toggleModal(); $event.stopPropagation()" aria-label="Open cart">
+        <i class="bi bi-bag-fill cart-bag" aria-hidden="true"></i>
+        <span class="iconClass cart-badge" *ngIf="cartCount > 0">{{ cartCount }}</span>
+      </a>
+
+      <!-- <img src="assets/img/cart.png" class="cart"  alt="">  -->
     </div>
 
-
-
-    <div [class.show]="showModal" class="backdrop" (click)="toggleModal(); $event.stopPropagation()"></div>
-    
-    <div [class.show]="showModal" class="right-modal">
-      <div class="cart-header">
-        <a class="cart-header-title">Your cart</a>
-        <button type="button" (click)="toggleModal(); $event.stopPropagation()" class="cart-close-btn" aria-label="Close cart">×</button>
-      </div>
-    
-        <div class="cart-body" *ngIf="showMenu || showCartIcon || showModal">
-          <app-items-cart (cartDataListCount)="updateCartCount($event)" (closeCartModal)="toggleModal()" (orderProcessingStatus) = "captureOrderProcessingStatus($event)" (orderingResponse) = "captureOrderProcessingResponse($event)"> </app-items-cart>
-        </div>
-    </div>
-
-    <app-booking-order  [orderProcessingStatus]="orderProcessingStatus" [response] = "response"></app-booking-order>
-  </header><!-- End Header -->
-
-  <!-- Delivery sub-header: address + profile -->
-  <div class="delivery-subheader" *ngIf="showDeliverySubheader" [class.subheader-scrolled]="subheaderScrolled">
-    <div class="delivery-subheader-inner">
-      <button
-        type="button"
-        class="delivery-loc-chip"
-        (click)="goDeliveryAddresses()"
-        [title]="deliveryAddressText"
-      >
-        <i class="bi bi-geo-alt-fill" aria-hidden="true"></i>
-        <span class="loc-text">
-          <em>Deliver to</em>
-          <strong>{{ deliveryAddressShort || 'Select address' }}</strong>
-        </span>
-        <i class="bi bi-chevron-down chev" aria-hidden="true"></i>
-      </button>
-
-      <div class="user-dropdown subheader-profile">
+    <!-- Logged-in avatar stays in header; Login lives in the sidebar / nav menu -->
+    <div class="d-flex align-items-center header-right-actions"
+      *ngIf="!diable_login_btn && !showDeliverySubheader && isLoggedIn">
+      <div class="user-dropdown">
         <div class="user-initial" (click)="toggleDropdown()">
           {{ userInitial }}
         </div>
@@ -138,32 +99,82 @@
         </div>
       </div>
     </div>
+
+    <a href="#book-a-table" class="book-a-table-btn scrollto d-flex"
+      (click)="navigateToMenu('book-a-table'); $event.preventDefault()">Book Table</a>
+
   </div>
 
-  <!-- Info Alert Message -->
-  <div *ngIf="infoMessage" >
-    <div *ngFor="let message of infoMessages; let i = index" class="alert info" >
-      <span>{{ message }}</span>
-      <button (click)="closeInfoMessage(i)">×</button>
+
+
+  <div [class.show]="showModal" class="backdrop" (click)="toggleModal(); $event.stopPropagation()"></div>
+
+  <div [class.show]="showModal" class="right-modal">
+    <div class="cart-header">
+      <a class="cart-header-title">Your cart</a>
+      <button type="button" (click)="toggleModal(); $event.stopPropagation()" class="cart-close-btn"
+        aria-label="Close cart">×</button>
+    </div>
+
+    <div class="cart-body" *ngIf="showMenu || showCartIcon || showModal">
+      <app-items-cart (cartDataListCount)="updateCartCount($event)" (closeCartModal)="toggleModal()"
+        (orderProcessingStatus)="captureOrderProcessingStatus($event)"
+        (orderingResponse)="captureOrderProcessingResponse($event)"> </app-items-cart>
     </div>
   </div>
 
-  <!-- Button to Trigger Info Alert -->
+  <app-booking-order [orderProcessingStatus]="orderProcessingStatus" [response]="response"></app-booking-order>
+</header><!-- End Header -->
 
+<!-- Delivery sub-header: address + profile -->
+<div class="delivery-subheader" *ngIf="showDeliverySubheader" [class.subheader-scrolled]="subheaderScrolled">
+  <div class="delivery-subheader-inner">
+    <button type="button" class="delivery-loc-chip" (click)="goDeliveryAddresses()" [title]="deliveryAddressText">
+      <i class="bi bi-geo-alt-fill" aria-hidden="true"></i>
+      <span class="loc-text">
+        <em>Deliver to</em>
+        <strong>{{ deliveryAddressShort || 'Select address' }}</strong>
+      </span>
+      <i class="bi bi-chevron-down chev" aria-hidden="true"></i>
+    </button>
 
-
-  <div  *ngIf="showCustomerLoginModal" class="modal login-modal-glass">
-    <div class="modal-content">
-    
-<div class="cust-login">
-  <app-customer-login (loginStatus)="onCustomerLogin($event)" ></app-customer-login>
-  <div class="login-close-row">
-    <button type="button" (click)="closeModal()" class="pop-up-btm">Close</button>
+    <div class="user-dropdown subheader-profile">
+      <div class="user-initial" (click)="toggleDropdown()">
+        {{ userInitial }}
+      </div>
+      <div *ngIf="isDropdownOpen" class="customer-dropdown-menu glass-panel">
+        <div class="dropdown-name">{{ customerName }}</div>
+        <hr class="dropdown-divider">
+        <a (click)="navigateToProfile()">Profile</a>
+        <a (click)="onSignOut()">Sign Out</a>
+      </div>
+    </div>
   </div>
 </div>
 
-
-
-    </div>
+<!-- Info Alert Message -->
+<div *ngIf="infoMessage">
+  <div *ngFor="let message of infoMessages; let i = index" class="alert info">
+    <span>{{ message }}</span>
+    <button (click)="closeInfoMessage(i)">×</button>
   </div>
+</div>
 
+<!-- Button to Trigger Info Alert -->
+
+
+
+<div *ngIf="showCustomerLoginModal" class="modal login-modal-glass">
+  <div class="modal-content">
+
+    <div class="cust-login">
+      <app-customer-login (loginStatus)="onCustomerLogin($event)"></app-customer-login>
+      <div class="login-close-row">
+        <button type="button" (click)="closeModal()" class="pop-up-btm">Close</button>
+      </div>
+    </div>
+
+
+
+  </div>
+</div>
