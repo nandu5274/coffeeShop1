@@ -13,81 +13,109 @@
     </div>
 
     <div class="oh-actions">
-      <span
-        class="oh-session-pill"
-        *ngIf="portalMode === 'owner'"
-        title="Owner session automatically logs out after 1 hour"
-      >
+      <span class="oh-session-pill" *ngIf="portalMode === 'owner'"
+        title="Owner session automatically logs out after 1 hour">
         <i class="bi bi-stopwatch-fill"></i>
         <span>{{ ownerCountdownText }}</span>
       </span>
 
-      <button type="button" class="oh-btn ghost" (click)="openCustomerStorefront()">
-        <i class="bi bi-cup-hot-fill"></i>
-        <span>Customer</span>
-      </button>
-
       <button type="button" class="oh-btn gold" (click)="switchToRolePrompt()">
         <i class="bi bi-arrow-left-right"></i>
-        <span>Switch Role</span>
+        <span>Switch Profile</span>
       </button>
     </div>
   </header>
 
   <main class="owner-hub-body" *ngIf="portalMode !== 'locked'; else lockedOwnerGate">
+
+    <!-- 1st Card: Small Edit Access Card (Owner only) — mirrors "Approve Login" in Admin -->
+    <button *ngIf="portalMode === 'owner'" type="button" class="owner-box compact-box edit-access-card accent-emerald"
+      [class.is-done]="editAccessDone" [disabled]="editAccessBusy" (click)="approveEditAccess()"
+      title="Grant edit/login access to staff (same as Approve Login in Admin)">
+      <span class="compact-icon">
+        <i class="bi"
+          [ngClass]="editAccessDone ? 'bi-check-lg' : (editAccessBusy ? 'bi-arrow-repeat spin' : 'bi-shield-check')"></i>
+      </span>
+      <div class="compact-copy">
+        <strong>{{ editAccessDone ? 'Access Granted!' : 'Edit Access' }}</strong>
+        <span>Approve staff login &amp; edit access</span>
+      </div>
+      <span class="edit-access-pill">
+        {{ editAccessDone ? 'Approved ✓' : (editAccessBusy ? 'Approving...' : 'Approve →') }}
+      </span>
+    </button>
+
+    <!-- ── Sales KPI strip — Owner only ───────────────────────── -->
+    <div class="oh-kpi-section" *ngIf="portalMode === 'owner'">
+      <div class="oh-section-head oh-kpi-head">
+        <span>SALES SUMMARY</span>
+        <button type="button" class="oh-kpi-refresh" [disabled]="kpiLoading" (click)="loadSalesKpis()"
+          title="Refresh Today's &amp; Monthly Sales">
+          <i class="bi bi-arrow-clockwise" [class.spin]="kpiLoading"></i>
+          <span>{{ kpiLoading ? 'Refreshing...' : 'Refresh' }}</span>
+        </button>
+      </div>
+
+      <div class="oh-kpi-strip">
+        <div class="oh-kpi-card today-card">
+          <span class="oh-kpi-icon"><i class="bi bi-currency-rupee"></i></span>
+          <div class="oh-kpi-body">
+            <span class="oh-kpi-label">Today's Sale</span>
+            <span class="oh-kpi-value" *ngIf="!kpiLoading">{{ formatCurrency(todaySaleTotal) }}</span>
+            <span class="oh-kpi-spin" *ngIf="kpiLoading"><i class="bi bi-arrow-repeat"></i></span>
+          </div>
+        </div>
+        <div class="oh-kpi-card month-card">
+          <span class="oh-kpi-icon month-icon"><i class="bi bi-calendar-month"></i></span>
+          <div class="oh-kpi-body">
+            <span class="oh-kpi-label">{{ currentMonthLabel || 'This Month' }}</span>
+            <span class="oh-kpi-value month-val" *ngIf="!kpiLoading">{{ formatCurrency(currentMonthTotal) }}</span>
+            <span class="oh-kpi-spin" *ngIf="kpiLoading"><i class="bi bi-arrow-repeat"></i></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- ─────────────────────────────────────────────────────────── -->
+
     <div class="oh-section-head">
       <span>{{ portalMode === 'employee' ? 'STAFF PORTALS' : 'CORE WORKSPACE' }}</span>
       <small>Tap any portal to open</small>
     </div>
 
     <div class="owner-primary-grid" [class.employee-two-up]="portalMode === 'employee'">
-      <div
-        *ngFor="let box of primaryBoxes"
-        role="button"
-        tabindex="0"
-        class="owner-box primary-box"
-        [ngClass]="'accent-' + box.accent"
-        (click)="openPortal(box)"
-        (keydown.enter)="openPortal(box)"
-        (keydown.space)="$event.preventDefault(); openPortal(box)"
-      >
+      <div *ngFor="let box of primaryBoxes" role="button" tabindex="0" class="owner-box primary-box"
+        [ngClass]="'accent-' + box.accent" (click)="openPortal(box)" (keydown.enter)="openPortal(box)"
+        (keydown.space)="$event.preventDefault(); openPortal(box)">
         <div class="box-top">
           <span class="box-icon"><i class="bi" [ngClass]="box.icon"></i></span>
           <span class="box-badge" *ngIf="box.badge">{{ box.badge }}</span>
         </div>
-        <h2>{{ box.title }}</h2>
-        <p>{{ box.subtitle }}</p>
-        <div class="box-footer-actions">
-          <span class="box-go">Open →</span>
-          <button
-            *ngIf="box.copyable"
-            type="button"
-            class="box-copy-btn"
-            [class.is-copied]="copiedPath === box.path"
-            (click)="copyPortalLink(box, $event)"
-            [attr.aria-label]="'Copy ' + box.title + ' link'"
-            title="Copy shareable link"
-          >
+        <div class="box-title-row">
+          <h2>{{ box.title }}</h2>
+          <button *ngIf="box.copyable" type="button" class="box-copy-btn" [class.is-copied]="copiedPath === box.path"
+            (click)="copyPortalLink(box, $event)" [attr.aria-label]="'Copy ' + box.title + ' link'"
+            title="Copy shareable link">
             <i class="bi" [ngClass]="copiedPath === box.path ? 'bi-check-lg' : 'bi-link-45deg'"></i>
-            <span>{{ copiedPath === box.path ? 'Copied!' : 'Copy Link' }}</span>
+            <span>{{ copiedPath === box.path ? 'Copied!' : 'Copy' }}</span>
           </button>
+          <span class="box-arrow" *ngIf="!box.copyable">→</span>
         </div>
       </div>
     </div>
 
     <ng-container *ngIf="secondaryBoxes.length">
-      <div class="oh-section-head secondary-head">
-        <span>OPERATIONS &amp; CAFE TOOLS</span>
-      </div>
+      <button type="button" class="oh-section-toggle" [class.is-open]="showOperationsTools"
+        (click)="showOperationsTools = !showOperationsTools" [attr.aria-expanded]="showOperationsTools">
+        <span class="oh-toggle-label">OPERATIONS &amp; CAFE TOOLS</span>
+        <span class="oh-toggle-pill">
+          <span>{{ showOperationsTools ? 'Hide' : 'Show (' + secondaryBoxes.length + ')' }}</span>
+          <i class="bi" [ngClass]="showOperationsTools ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+        </span>
+      </button>
 
-      <div class="owner-secondary-grid">
-        <button
-          *ngFor="let box of secondaryBoxes"
-          type="button"
-          class="owner-box compact-box"
-          [ngClass]="'accent-' + box.accent"
-          (click)="openPortal(box)"
-        >
+      <div class="owner-secondary-grid" *ngIf="showOperationsTools">
+        <button *ngFor="let box of secondaryBoxes" type="button" class="owner-box compact-box"
+          [ngClass]="'accent-' + box.accent" (click)="openPortal(box)">
           <span class="compact-icon"><i class="bi" [ngClass]="box.icon"></i></span>
           <div class="compact-copy">
             <strong>{{ box.title }}</strong>
@@ -120,21 +148,10 @@
 
         <div class="oh-lock-input-wrap">
           <i class="bi bi-key-fill oh-lock-lead"></i>
-          <input
-            type="{{ showPasswordText ? 'text' : 'password' }}"
-            name="ownerHubPassword"
-            inputmode="numeric"
-            autocomplete="off"
-            [(ngModel)]="passwordInput"
-            placeholder="Enter Owner password"
-            autofocus
-          />
-          <button
-            type="button"
-            class="oh-lock-eye"
-            (click)="showPasswordText = !showPasswordText"
-            [attr.aria-label]="showPasswordText ? 'Hide password' : 'Show password'"
-          >
+          <input type="{{ showPasswordText ? 'text' : 'password' }}" name="ownerHubPassword" inputmode="numeric"
+            autocomplete="off" [(ngModel)]="passwordInput" placeholder="Enter Owner password" autofocus />
+          <button type="button" class="oh-lock-eye" (click)="showPasswordText = !showPasswordText"
+            [attr.aria-label]="showPasswordText ? 'Hide password' : 'Show password'">
             <i class="bi" [ngClass]="showPasswordText ? 'bi-eye-slash-fill' : 'bi-eye-fill'"></i>
           </button>
         </div>

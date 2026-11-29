@@ -827,13 +827,16 @@
 .pot-timer {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
+  min-width: 68px;
   height: 28px;
   padding: 0 9px;
   border-radius: 999px;
   font-size: 0.7rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
   color: #f3d28e;
   background: rgba(205, 164, 94, 0.14);
   border: 1px solid rgba(205, 164, 94, 0.34);
