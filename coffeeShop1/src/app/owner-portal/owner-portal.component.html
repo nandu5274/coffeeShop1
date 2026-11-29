@@ -1,18 +1,32 @@
 <section class="owner-hub-shell">
   <header class="owner-hub-header">
     <div class="oh-brand">
-      <span class="oh-mark" aria-hidden="true">CK</span>
+      <span class="oh-mark">
+        <img src="assets/img/logo.png" alt="Cafe Kubera logo" />
+      </span>
       <div class="oh-titles">
-        <span class="oh-kicker">CAFE KUBERA APP</span>
-        <h1>Owner &amp; Admin Hub</h1>
+        <span class="oh-kicker">
+          {{ portalMode === 'employee' ? 'CAFE KUBERA STAFF' : 'CAFE KUBERA APP' }}
+        </span>
+        <h1>{{ portalMode === 'employee' ? 'Employee Workspace' : 'Owner &amp; Admin Hub' }}</h1>
       </div>
     </div>
 
     <div class="oh-actions">
+      <span
+        class="oh-session-pill"
+        *ngIf="portalMode === 'owner'"
+        title="Owner session automatically logs out after 1 hour"
+      >
+        <i class="bi bi-stopwatch-fill"></i>
+        <span>{{ ownerCountdownText }}</span>
+      </span>
+
       <button type="button" class="oh-btn ghost" (click)="openCustomerStorefront()">
         <i class="bi bi-cup-hot-fill"></i>
         <span>Customer</span>
       </button>
+
       <button type="button" class="oh-btn gold" (click)="switchToRolePrompt()">
         <i class="bi bi-arrow-left-right"></i>
         <span>Switch Role</span>
@@ -20,19 +34,22 @@
     </div>
   </header>
 
-  <main class="owner-hub-body">
+  <main class="owner-hub-body" *ngIf="portalMode !== 'locked'; else lockedOwnerGate">
     <div class="oh-section-head">
-      <span>CORE WORKSPACE</span>
+      <span>{{ portalMode === 'employee' ? 'STAFF PORTALS' : 'CORE WORKSPACE' }}</span>
       <small>Tap any portal to open</small>
     </div>
 
-    <div class="owner-primary-grid">
-      <button
+    <div class="owner-primary-grid" [class.employee-two-up]="portalMode === 'employee'">
+      <div
         *ngFor="let box of primaryBoxes"
-        type="button"
+        role="button"
+        tabindex="0"
         class="owner-box primary-box"
         [ngClass]="'accent-' + box.accent"
         (click)="openPortal(box)"
+        (keydown.enter)="openPortal(box)"
+        (keydown.space)="$event.preventDefault(); openPortal(box)"
       >
         <div class="box-top">
           <span class="box-icon"><i class="bi" [ngClass]="box.icon"></i></span>
@@ -40,29 +57,93 @@
         </div>
         <h2>{{ box.title }}</h2>
         <p>{{ box.subtitle }}</p>
-        <span class="box-go">Open →</span>
-      </button>
-    </div>
-
-    <div class="oh-section-head secondary-head">
-      <span>OPERATIONS &amp; CAFE TOOLS</span>
-    </div>
-
-    <div class="owner-secondary-grid">
-      <button
-        *ngFor="let box of secondaryBoxes"
-        type="button"
-        class="owner-box compact-box"
-        [ngClass]="'accent-' + box.accent"
-        (click)="openPortal(box)"
-      >
-        <span class="compact-icon"><i class="bi" [ngClass]="box.icon"></i></span>
-        <div class="compact-copy">
-          <strong>{{ box.title }}</strong>
-          <span>{{ box.subtitle }}</span>
+        <div class="box-footer-actions">
+          <span class="box-go">Open →</span>
+          <button
+            *ngIf="box.copyable"
+            type="button"
+            class="box-copy-btn"
+            [class.is-copied]="copiedPath === box.path"
+            (click)="copyPortalLink(box, $event)"
+            [attr.aria-label]="'Copy ' + box.title + ' link'"
+            title="Copy shareable link"
+          >
+            <i class="bi" [ngClass]="copiedPath === box.path ? 'bi-check-lg' : 'bi-link-45deg'"></i>
+            <span>{{ copiedPath === box.path ? 'Copied!' : 'Copy Link' }}</span>
+          </button>
         </div>
-        <i class="bi bi-chevron-right compact-arrow" aria-hidden="true"></i>
-      </button>
+      </div>
     </div>
+
+    <ng-container *ngIf="secondaryBoxes.length">
+      <div class="oh-section-head secondary-head">
+        <span>OPERATIONS &amp; CAFE TOOLS</span>
+      </div>
+
+      <div class="owner-secondary-grid">
+        <button
+          *ngFor="let box of secondaryBoxes"
+          type="button"
+          class="owner-box compact-box"
+          [ngClass]="'accent-' + box.accent"
+          (click)="openPortal(box)"
+        >
+          <span class="compact-icon"><i class="bi" [ngClass]="box.icon"></i></span>
+          <div class="compact-copy">
+            <strong>{{ box.title }}</strong>
+            <span>{{ box.subtitle }}</span>
+          </div>
+          <i class="bi bi-chevron-right compact-arrow" aria-hidden="true"></i>
+        </button>
+      </div>
+    </ng-container>
   </main>
+
+  <ng-template #lockedOwnerGate>
+    <div class="oh-lock-card">
+      <div class="oh-lock-icon">
+        <i class="bi bi-shield-lock-fill"></i>
+      </div>
+      <h2>Owner Verification</h2>
+      <p>Enter Owner password to unlock this workspace for 1 hour</p>
+
+      <div class="oh-lock-notice" *ngIf="expiredNotice">
+        <i class="bi bi-clock-history"></i>
+        <span>{{ expiredNotice }}</span>
+      </div>
+
+      <form class="oh-lock-form" (ngSubmit)="submitUnlock()">
+        <div class="oh-lock-error" *ngIf="passwordError">
+          <i class="bi bi-exclamation-triangle-fill"></i>
+          <span>{{ passwordError }}</span>
+        </div>
+
+        <div class="oh-lock-input-wrap">
+          <i class="bi bi-key-fill oh-lock-lead"></i>
+          <input
+            type="{{ showPasswordText ? 'text' : 'password' }}"
+            name="ownerHubPassword"
+            inputmode="numeric"
+            autocomplete="off"
+            [(ngModel)]="passwordInput"
+            placeholder="Enter Owner password"
+            autofocus
+          />
+          <button
+            type="button"
+            class="oh-lock-eye"
+            (click)="showPasswordText = !showPasswordText"
+            [attr.aria-label]="showPasswordText ? 'Hide password' : 'Show password'"
+          >
+            <i class="bi" [ngClass]="showPasswordText ? 'bi-eye-slash-fill' : 'bi-eye-fill'"></i>
+          </button>
+        </div>
+
+        <button type="submit" class="oh-btn gold oh-unlock-btn">
+          <i class="bi bi-unlock-fill"></i>
+          <span>Unlock Owner Hub</span>
+        </button>
+      </form>
+    </div>
+  </ng-template>
 </section>

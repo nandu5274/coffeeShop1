@@ -47,6 +47,7 @@ themeMode: string = 'dark';
 
 showDeliveryLoc = false;
 showDeliverySubheader = false;
+headerScrolled = false;
 subheaderScrolled = false;
 deliveryAddressShort = '';
 deliveryAddressText = '';
@@ -200,6 +201,7 @@ this.subs.push(
 );
 
 this.refreshDeliveryLocChip();
+this.onWindowScroll();
 this.subs.push(
   this.deliveryLocation.selected$.subscribe(() => this.refreshDeliveryLocChip()),
   this.sharedService.getIsLoginFlag().subscribe(() => this.refreshDeliveryLocChip()),
@@ -208,6 +210,7 @@ this.subs.push(
     .subscribe(() => {
       this.refreshDeliveryLocChip();
       this.refreshCartIconVisibility();
+      this.onWindowScroll();
       if (this.showModal) {
         this.showModal = false;
         this.toggleBodyScroll(false);
@@ -223,7 +226,7 @@ ngOnDestroy(): void {
     this.tableSessionTimer = null;
   }
   this.subs.forEach((s) => s.unsubscribe());
-  document.body.classList.remove('has-delivery-subheader');
+  document.body.classList.remove('has-delivery-subheader', 'right-modal-open');
 }
 
 refreshCartIconVisibility(): void {
@@ -480,6 +483,8 @@ onDocumentClick(event: MouseEvent) {
 
 @HostListener('window:scroll')
 onWindowScroll(): void {
-  this.subheaderScrolled = window.scrollY > 8;
+  const y = window.scrollY || window.pageYOffset || 0;
+  this.headerScrolled = y > 15;
+  this.subheaderScrolled = y > 8;
 }
 }

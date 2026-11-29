@@ -11,6 +11,7 @@ import { SingleFileOrderDto } from '../dtos/singleFileOrderDto';
 import { GraphqlService } from '../service/graphql.service';
 import { TimerService } from '../service/timer.service';
 import { BELL_MSG_TIME_OUT, USE_DATABASE } from '../common/constanst';
+import { isPwaAppMode } from '../common/pwa-mode.utils';
 import {
   applyOrderItemStatusUpdate,
   isOrderItemActionPending
@@ -786,13 +787,17 @@ export class CounterCapComponent implements AfterViewInit {
       queryParams['tableCustomerName'] = this.tableCustomerName;
     }
 
-    const tree = this.router.createUrlTree(['/menu'], { queryParams, fragment: 'menu' });
-    let url = this.router.serializeUrl(tree);
-    if (window.location.pathname.includes('/coffeeShop1')) {
-      url = '/coffeeShop1' + url;
-    }
+    if (isPwaAppMode()) {
+      void this.router.navigate(['/menu'], { queryParams, fragment: 'menu' });
+    } else {
+      const tree = this.router.createUrlTree(['/menu'], { queryParams, fragment: 'menu' });
+      let url = this.router.serializeUrl(tree);
+      if (window.location.pathname.includes('/coffeeShop1')) {
+        url = '/coffeeShop1' + url;
+      }
 
-    window.open(url, '_blank');
+      window.open(url, '_blank');
+    }
     this.closeOrderMenuModal();
   }
 
@@ -837,6 +842,11 @@ export class CounterCapComponent implements AfterViewInit {
     }
     if (customerName) {
       queryParams['tableCustomerName'] = customerName;
+    }
+
+    if (isPwaAppMode()) {
+      void this.router.navigate(['/menu'], { queryParams, fragment: 'menu' });
+      return;
     }
 
     const tree = this.router.createUrlTree(['/menu'], { queryParams, fragment: 'menu' });

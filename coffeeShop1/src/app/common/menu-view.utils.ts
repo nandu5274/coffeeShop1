@@ -36,12 +36,22 @@ export function computePinnedMenuGamesBar(
     return { pinned: false, topPx: 0, placeholderHeightPx: 0 };
   }
 
-  const subheader = document.querySelector('.delivery-subheader') as HTMLElement | null;
-  const pwaOwnerBar = document.querySelector('.pwa-owner-topbar') as HTMLElement | null;
-  const header = document.getElementById('header');
-  const headerVisible = header && header.getBoundingClientRect().height > 0 ? header : null;
-  const dockEl = subheader || pwaOwnerBar || headerVisible;
-  const headerBottom = dockEl ? Math.max(0, Math.round(dockEl.getBoundingClientRect().bottom)) : 58;
+  const topEls = [
+    document.querySelector('.delivery-subheader') as HTMLElement | null,
+    document.querySelector('.pwa-owner-topbar') as HTMLElement | null,
+    document.getElementById('header')
+  ];
+  let headerBottom = 0;
+  for (const el of topEls) {
+    if (!el) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.height > 0 && rect.bottom > headerBottom) {
+      headerBottom = Math.round(rect.bottom);
+    }
+  }
+  if (headerBottom <= 0) {
+    headerBottom = 58;
+  }
 
   const anchorRect = anchorEl.getBoundingClientRect();
   const sectionRect = sectionEl.getBoundingClientRect();

@@ -1,6 +1,6 @@
 import { trigger, transition, style, animate } from '@angular/animations';
 
-import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { Subscription, filter } from 'rxjs';
 import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
@@ -8,10 +8,18 @@ import { VERSION } from './common/constanst';
 import { isCustomerDeliveryUrl, isStaffShellUrl } from './common/delivery.utils';
 import {
   PwaAppRole,
+  clearOwnerPwaSession,
+  formatPwaCountdown,
+  getOwnerPwaSessionRemainingSec,
   getPwaAppRole,
+  isOwnerPwaSessionValid,
   isPwaAppMode,
+  isStaffPwaRole,
   resolveOwnerPortalTitle,
-  setPwaAppRole
+  setPwaAppRole,
+  startOwnerPwaSession,
+  verifyOwnerPwaPassword,
+  watchPwaAppActivation
 } from './common/pwa-mode.utils';
 import { HasuraApiService } from './service/hasura.api.service';
 import { WebSocketService } from './service/WebSocket.service';
@@ -31,6 +39,7 @@ import { SharedService } from './service/shared-service';
   ]
 })
 export class AppComponent implements OnInit, OnDestroy {
+  @ViewChild('ownerPwdInput') ownerPwdInput?: ElementRef<HTMLInputElement>;
   title = 'cofeeshop1';
   version: any = VERSION;
   isPopupOpen = false;
@@ -41,13 +50,23 @@ export class AppComponent implements OnInit, OnDestroy {
   hideCallWaiter = false;
   /** Hide Cafe Kubera marketing nav/footer on staff pages like delivery-agent */
   hideMarketingShell = false;
+  /** Render the app header + cart drawer even during PWA staff menu ordering */
+  showAppHeader = true;
   isPwaApp = false;
   pwaRole: PwaAppRole | null = null;
   showPwaRoleGate = false;
+  showOwnerPasswordModal = false;
+  ownerPasswordInput = '';
+  ownerPasswordError = '';
+  showOwnerPasswordText = false;
+  pwaRoleNotice = '';
+  ownerSessionRemainingSec = 0;
   showPwaOwnerBar = false;
   pwaOwnerPageTitle = 'Owner Workspace';
   private routerSub?: Subscription;
   private swSub?: Subscription;
+  private ownerSessionTimer?: number;
+  private cleanupPwaActivation?: () => void;
 
   public loadScript(url: string) {
     if (document.querySelector(`script[src="${url}"]`)) {
@@ -82,20 +101,35 @@ export class AppComponent implements OnInit, OnDestroy {
     this.loadScript('assets/js/main.js');
     this.getLatestVersion();
 
+    this.cleanupPwaActivation = watchPwaAppActivation(() => {
+      if (!this.isPwaApp) {
+        this.isPwaApp = true;
+        this.refreshShellVisibility();
+      }
+    });
+
     this.isPwaApp = isPwaAppMode();
     this.pwaRole = getPwaAppRole();
+    if (this.pwaRole === 'owner' && !isOwnerPwaSessionValid()) {
+      clearOwnerPwaSession();
+      this.pwaRole = null;
+    }
 
     const currentPath = (window.location.pathname || '/').split('?')[0];
     const searchParams = new URLSearchParams(window.location.search || '');
     const isHomePath = currentPath === '/' || currentPath === '' || currentPath === '/index.html';
     const hasDirectTableParam = searchParams.has('table') || searchParams.has('table_no');
 
-    if (this.isPwaApp && this.pwaRole === 'owner' && isHomePath) {
+    if (this.isPwaApp && isStaffPwaRole(this.pwaRole) && isHomePath) {
       void this.router.navigate(['/owner'], { replaceUrl: true });
     } else if (this.isPwaApp && !this.pwaRole && isHomePath && !hasDirectTableParam) {
       this.showPwaRoleGate = true;
     } else if (isHomePath && !sessionStorage.getItem('hasSeenAdModal')) {
       this.openModal('d');
+    }
+
+    if (this.pwaRole === 'owner') {
+      this.startOwnerSessionWatcher();
     }
 
     this.refreshShellVisibility();
@@ -105,11 +139,27 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   choosePwaRole(role: PwaAppRole): void {
+    this.pwaRoleNotice = '';
+
+    if (role === 'owner') {
+      if (isOwnerPwaSessionValid()) {
+        this.completeOwnerUnlock();
+        return;
+      }
+      this.openOwnerPasswordPrompt();
+      return;
+    }
+
+    clearOwnerPwaSession();
+    this.stopOwnerSessionWatcher();
     setPwaAppRole(role);
     this.pwaRole = role;
     this.showPwaRoleGate = false;
+    this.showOwnerPasswordModal = false;
+    this.ownerPasswordInput = '';
+    this.ownerPasswordError = '';
 
-    if (role === 'owner') {
+    if (role === 'employee') {
       this.closeModal();
       this.isPopupOpen = false;
       void this.router.navigate(['/owner'], { replaceUrl: true });
@@ -123,21 +173,160 @@ export class AppComponent implements OnInit, OnDestroy {
     this.refreshShellVisibility();
   }
 
+  openOwnerPasswordPrompt(): void {
+    this.showPwaRoleGate = true;
+    this.showOwnerPasswordModal = true;
+    this.ownerPasswordInput = '';
+    this.ownerPasswordError = '';
+    this.showOwnerPasswordText = false;
+    setTimeout(() => {
+      this.ownerPwdInput?.nativeElement?.focus();
+    }, 40);
+  }
+
+  cancelOwnerPasswordPrompt(): void {
+    this.showOwnerPasswordModal = false;
+    this.ownerPasswordInput = '';
+    this.ownerPasswordError = '';
+    this.showOwnerPasswordText = false;
+  }
+
+  submitOwnerPassword(): void {
+    if (!verifyOwnerPwaPassword(this.ownerPasswordInput)) {
+      this.ownerPasswordError = 'Incorrect password. Please try again.';
+      setTimeout(() => {
+        this.ownerPwdInput?.nativeElement?.focus();
+        this.ownerPwdInput?.nativeElement?.select();
+      }, 20);
+      return;
+    }
+    this.completeOwnerUnlock();
+  }
+
+  private completeOwnerUnlock(): void {
+    startOwnerPwaSession();
+    this.pwaRole = 'owner';
+    this.showOwnerPasswordModal = false;
+    this.showPwaRoleGate = false;
+    this.ownerPasswordInput = '';
+    this.ownerPasswordError = '';
+    this.showOwnerPasswordText = false;
+    this.pwaRoleNotice = '';
+    this.closeModal();
+    this.isPopupOpen = false;
+    this.startOwnerSessionWatcher();
+    void this.router.navigate(['/owner'], { replaceUrl: true });
+    this.refreshShellVisibility();
+  }
+
+  formatOwnerSessionCountdown(): string {
+    return formatPwaCountdown(this.ownerSessionRemainingSec);
+  }
+
   goToOwnerHome(): void {
+    if (this.pwaRole === 'owner' && !isOwnerPwaSessionValid()) {
+      this.handleOwnerSessionExpired();
+      return;
+    }
     void this.router.navigate(['/owner']);
   }
 
   switchPwaRole(): void {
+    clearOwnerPwaSession();
+    this.stopOwnerSessionWatcher();
     setPwaAppRole(null);
     this.pwaRole = null;
     this.showPwaOwnerBar = false;
+    this.showOwnerPasswordModal = false;
+    this.ownerPasswordInput = '';
+    this.ownerPasswordError = '';
+    this.pwaRoleNotice = '';
     this.closeModal();
-    document.body.classList.remove('has-pwa-owner-bar');
+    this.showAppHeader = false;
+    document.body.classList.remove('has-pwa-owner-bar', 'has-pwa-order-header');
     void this.router.navigate(['/'], { replaceUrl: true });
   }
 
+  private startOwnerSessionWatcher(): void {
+    this.stopOwnerSessionWatcher();
+    this.ownerSessionRemainingSec = getOwnerPwaSessionRemainingSec();
+    if (this.ownerSessionRemainingSec <= 0) {
+      this.handleOwnerSessionExpired();
+      return;
+    }
+    this.ownerSessionTimer = window.setInterval(() => {
+      this.checkOwnerSessionExpiry();
+    }, 1000);
+  }
+
+  private stopOwnerSessionWatcher(): void {
+    if (this.ownerSessionTimer !== undefined) {
+      window.clearInterval(this.ownerSessionTimer);
+      this.ownerSessionTimer = undefined;
+    }
+    this.ownerSessionRemainingSec = 0;
+  }
+
+  private checkOwnerSessionExpiry(): void {
+    if (this.pwaRole !== 'owner') {
+      this.stopOwnerSessionWatcher();
+      return;
+    }
+    const remaining = getOwnerPwaSessionRemainingSec();
+    this.ownerSessionRemainingSec = remaining;
+    if (remaining <= 0) {
+      this.handleOwnerSessionExpired();
+    }
+  }
+
+  private handleOwnerSessionExpired(): void {
+    clearOwnerPwaSession();
+    this.stopOwnerSessionWatcher();
+    setPwaAppRole(null);
+    this.pwaRole = null;
+    this.showPwaOwnerBar = false;
+    this.showOwnerPasswordModal = false;
+    this.ownerPasswordInput = '';
+    this.ownerPasswordError = '';
+    this.pwaRoleNotice = 'Owner session ended after 1 hour. Signed out automatically.';
+    document.body.classList.remove('has-pwa-owner-bar', 'has-pwa-order-header');
+
+    if (this.isPwaApp) {
+      this.showPwaRoleGate = true;
+      this.hideMarketingShell = true;
+      this.showAppHeader = false;
+      this.hideCallWaiter = true;
+      this.isPopupOpen = false;
+      document.body.classList.add('staff-shell');
+      void this.router.navigate(['/'], { replaceUrl: true });
+    } else if ((this.router.url || '').split('?')[0].startsWith('/owner')) {
+      void this.router.navigate(['/owner'], { replaceUrl: true });
+    }
+  }
+
+  @HostListener('window:focus')
+  @HostListener('window:pageshow')
+  @HostListener('document:visibilitychange')
+  onWindowResume(): void {
+    if (document.visibilityState === 'hidden') {
+      return;
+    }
+    if (this.pwaRole === 'owner') {
+      this.checkOwnerSessionExpiry();
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.showOwnerPasswordModal) {
+      this.cancelOwnerPasswordPrompt();
+    }
+  }
+
   ngOnDestroy(): void {
-    document.body.classList.remove('has-pwa-owner-bar');
+    document.body.classList.remove('has-pwa-owner-bar', 'has-pwa-order-header');
+    this.stopOwnerSessionWatcher();
+    this.cleanupPwaActivation?.();
     this.routerSub?.unsubscribe();
     this.swSub?.unsubscribe();
   }
@@ -179,32 +368,64 @@ export class AppComponent implements OnInit, OnDestroy {
     const path = url.split('?')[0].split('#')[0];
     this.isPwaApp = isPwaAppMode();
     this.pwaRole = getPwaAppRole();
+
+    if (this.pwaRole === 'owner' && !isOwnerPwaSessionValid()) {
+      clearOwnerPwaSession();
+      this.stopOwnerSessionWatcher();
+      setPwaAppRole(null);
+      this.pwaRole = null;
+      this.pwaRoleNotice = 'Owner session ended after 1 hour. Signed out automatically.';
+    } else if (this.pwaRole === 'owner' && this.ownerSessionTimer === undefined) {
+      this.startOwnerSessionWatcher();
+    } else if (this.pwaRole !== 'owner' && this.ownerSessionTimer !== undefined) {
+      this.stopOwnerSessionWatcher();
+    }
+
     const isOwnerHubPath = path === '/owner' || path.startsWith('/owner/');
     const isHomePath = path === '/' || path === '' || path === '/index.html';
 
     if (isOwnerHubPath) {
-      setPwaAppRole('owner');
-      this.pwaRole = 'owner';
-      this.showPwaRoleGate = false;
+      if (this.pwaRole === 'employee') {
+        this.showPwaRoleGate = false;
+        this.showOwnerPasswordModal = false;
+      } else if (isOwnerPwaSessionValid()) {
+        this.pwaRole = 'owner';
+        this.showPwaRoleGate = false;
+        this.showOwnerPasswordModal = false;
+      } else if (this.isPwaApp) {
+        clearOwnerPwaSession();
+        setPwaAppRole(null);
+        this.pwaRole = null;
+        this.openOwnerPasswordPrompt();
+        void this.router.navigate(['/'], { replaceUrl: true });
+      } else {
+        this.showPwaRoleGate = false;
+      }
     } else if (this.isPwaApp && !this.pwaRole && isHomePath) {
       const searchParams = new URLSearchParams(
         (url.includes('?') ? url.split('?')[1] : window.location.search || '').split('#')[0]
       );
       const hasDirectTableParam = searchParams.has('table') || searchParams.has('table_no');
       this.showPwaRoleGate = !hasDirectTableParam;
-    } else if (this.isPwaApp && this.pwaRole === 'owner' && isHomePath) {
+    } else if (this.isPwaApp && isStaffPwaRole(this.pwaRole) && isHomePath) {
       this.showPwaRoleGate = false;
+      this.showOwnerPasswordModal = false;
       void this.router.navigate(['/owner'], { replaceUrl: true });
     } else {
       this.showPwaRoleGate = false;
+      this.showOwnerPasswordModal = false;
     }
 
-    const isPwaOwnerSession = this.isPwaApp && this.pwaRole === 'owner';
-    this.showPwaOwnerBar = isPwaOwnerSession && !isOwnerHubPath;
-    this.pwaOwnerPageTitle = resolveOwnerPortalTitle(path);
+    const isMenuOrderPath =
+      path === '/menu' || path === '/order-menu' || path.startsWith('/items-cart');
+    const isPwaStaffSession = this.isPwaApp && isStaffPwaRole(this.pwaRole);
+    const isPwaStaffMenuOrder = isPwaStaffSession && isMenuOrderPath;
+    this.showPwaOwnerBar = isPwaStaffSession && !isOwnerHubPath;
+    this.pwaOwnerPageTitle = resolveOwnerPortalTitle(path, this.pwaRole);
 
     const deliveryMode = sessionStorage.getItem('order_mode') === 'delivery';
-    this.hideMarketingShell = isStaffShellUrl(url) || isPwaOwnerSession || isOwnerHubPath || this.showPwaRoleGate;
+    this.hideMarketingShell = isStaffShellUrl(url) || isPwaStaffSession || isOwnerHubPath || this.showPwaRoleGate;
+    this.showAppHeader = !this.hideMarketingShell || isPwaStaffMenuOrder;
     this.hideCallWaiter =
       this.hideMarketingShell ||
       isCustomerDeliveryUrl(url) ||
@@ -214,13 +435,14 @@ export class AppComponent implements OnInit, OnDestroy {
     if (this.hideCallWaiter) {
       this.isPopupOpen = false;
     }
-    if (!this.isNonTablePublicOrStaffPath(path) && !isHomePath) {
+    if (this.showPwaRoleGate || isPwaStaffSession || isOwnerHubPath || (!this.isNonTablePublicOrStaffPath(path) && !isHomePath)) {
       this.closeModal();
     }
     const isGamesRoute = path === '/games' || path.startsWith('/games/');
-    document.body.classList.toggle('staff-shell', this.hideMarketingShell);
+    document.body.classList.toggle('staff-shell', !this.showAppHeader);
     document.body.classList.toggle('games-fullscreen', isGamesRoute);
     document.body.classList.toggle('has-pwa-owner-bar', this.showPwaOwnerBar);
+    document.body.classList.toggle('has-pwa-order-header', isPwaStaffMenuOrder);
   }
 
   getLatestVersion() {

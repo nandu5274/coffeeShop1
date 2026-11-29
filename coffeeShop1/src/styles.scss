@@ -121,6 +121,29 @@ body.has-pwa-owner-bar {
   padding-top: calc(44px + env(safe-area-inset-top, 0px)) !important;
 }
 
+body.has-pwa-owner-bar #topbar {
+  display: none !important;
+}
+
+body.has-pwa-owner-bar app-nav-bar {
+  top: calc(44px + env(safe-area-inset-top, 0px)) !important;
+}
+
+body.has-pwa-owner-bar #header,
+body.has-pwa-owner-bar #header.header-scrolled {
+  top: calc(44px + env(safe-area-inset-top, 0px)) !important;
+  background: rgba(16, 14, 11, 0.98) !important;
+  border-bottom: 1px solid rgba(205, 164, 94, 0.22) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+}
+
+body.light-mode.has-pwa-owner-bar #header,
+body.light-mode.has-pwa-owner-bar #header.header-scrolled {
+  top: calc(44px + env(safe-area-inset-top, 0px)) !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08) !important;
+}
+
 body.has-pwa-owner-bar .admin-login-overlay {
   top: calc(44px + env(safe-area-inset-top, 0px)) !important;
   height: calc(100vh - 44px - env(safe-area-inset-top, 0px)) !important;
@@ -132,6 +155,21 @@ body.has-pwa-owner-bar .da-top {
 
 body.has-pwa-owner-bar .games-fullscreen-shell {
   height: calc(100dvh - 44px - env(safe-area-inset-top, 0px)) !important;
+}
+
+body.has-pwa-owner-bar .right-modal {
+  top: calc(44px + env(safe-area-inset-top, 0px)) !important;
+  height: calc(100vh - 44px - env(safe-area-inset-top, 0px)) !important;
+  height: calc(100dvh - 44px - env(safe-area-inset-top, 0px)) !important;
+}
+
+@media (max-width: 991.98px) {
+  body.has-pwa-owner-bar .admin-side-drawer,
+  body.has-pwa-owner-bar .dashboard-side-drawer {
+    top: calc(44px + env(safe-area-inset-top, 0px)) !important;
+    height: calc(100vh - 44px - env(safe-area-inset-top, 0px)) !important;
+    height: calc(100dvh - 44px - env(safe-area-inset-top, 0px)) !important;
+  }
 }
 
 /* Extra top space when delivery address sub-header is visible */
@@ -1385,6 +1423,13 @@ app-nav-bar {
   left: 0 !important;
   width: 100% !important;
   z-index: 10005 !important;
+}
+body.right-modal-open app-nav-bar {
+  z-index: 110005 !important;
+}
+body.right-modal-open .menu-games-invite.is-pinned-top {
+  z-index: 20 !important;
+  pointer-events: none;
 }
 
 .btn-item-action {

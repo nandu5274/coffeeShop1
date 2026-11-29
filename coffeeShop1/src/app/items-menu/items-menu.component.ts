@@ -6,6 +6,7 @@ import * as menuCourseCuisineListJsonData from 'src/app/sampleResponse/cuisine-l
 import { CustomerService } from '../service/customer.service';
 import { MenuDataService } from '../service/menu-data.service';
 import { SELF_ORDERING_ENABLED } from '../common/constanst';
+import { isPwaAppMode } from '../common/pwa-mode.utils';
 import {
   MenuCourseGroup,
   PinnedMenuBarState,
@@ -69,10 +70,12 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit, OnDestroy {
       if (customerNumParam) sessionStorage.setItem('customer_number', customerNumParam);
       if (customerNameParam) sessionStorage.setItem('tableCustomerName', customerNameParam);
       sessionStorage.setItem('tableSet', '1');
+      this.isCap = 'true';
       this.sharedService.setShowMenuFlag(true);
       this.showMenu = true;
       this.showCourse = true;
     } else if (sessionStorage.getItem('tableSet') === '1') {
+      this.isCap = sessionStorage.getItem('isCap');
       this.sharedService.setShowMenuFlag(true);
       this.showMenu = true;
       this.showCourse = true;
@@ -203,6 +206,10 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit, OnDestroy {
   }
 
   goToCap(): void {
+    if (isPwaAppMode()) {
+      void this.router.navigate(['/captain']);
+      return;
+    }
     if (window.opener && !window.opener.closed) {
       window.close();
     } else {

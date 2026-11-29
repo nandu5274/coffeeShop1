@@ -698,6 +698,14 @@ body {
   }
 }
 
+:host-context(body.has-pwa-order-header) .menu-hero-band {
+  padding-top: 5.75rem;
+
+  @media (min-width: 768px) {
+    padding-top: 6rem;
+  }
+}
+
 .menu-hero-inner {
   max-width: 1100px;
 }
@@ -973,7 +981,7 @@ body {
     position: fixed;
     left: 0;
     right: 0;
-    z-index: 9999;
+    z-index: 900;
     margin: 0;
     border-radius: 0;
     border-left: none;

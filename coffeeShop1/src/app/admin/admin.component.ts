@@ -209,6 +209,25 @@ export class AdminComponent implements OnInit, OnDestroy {
       badgeClass: 'badge-danger'
     },
     {
+      title: 'Installed App Mode (PWA)',
+      path: '/',
+      queryParams: { pwa: '1' },
+      category: 'staff',
+      icon: 'bi-phone-fill',
+      description: 'Direct PWA app launcher with Customer, Employee (Captain & Payment), and password-protected Owner modes.',
+      badge: 'PWA App',
+      badgeClass: 'badge-warning'
+    },
+    {
+      title: 'Owner & Staff Portal Hub',
+      path: '/owner',
+      category: 'staff',
+      icon: 'bi-grid-1x2-fill',
+      description: 'Password-protected Owner Hub (1-hour auto-logout session) and Staff portal launcher.',
+      badge: 'Owner Hub',
+      badgeClass: 'badge-warning'
+    },
+    {
       title: 'Cafe Kubera Homepage',
       path: '/',
       category: 'store',

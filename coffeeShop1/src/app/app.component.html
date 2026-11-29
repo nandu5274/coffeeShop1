@@ -1,12 +1,12 @@
 <div class="main-container">
 
-  <!-- Persistent Owner Home Top Bar (Only shown inside installed PWA when Owner/Admin role is active) -->
+  <!-- Persistent Staff/Owner Home Top Bar (Only shown inside installed PWA when Owner or Employee role is active) -->
   <header class="pwa-owner-topbar" *ngIf="showPwaOwnerBar">
     <button
       type="button"
       class="pot-home-btn"
       (click)="goToOwnerHome()"
-      aria-label="Back to Owner Home"
+      [attr.aria-label]="pwaRole === 'employee' ? 'Back to Employee Home' : 'Back to Owner Home'"
     >
       <i class="bi bi-house-door-fill"></i>
       <span>Home</span>
@@ -14,38 +14,112 @@
 
     <span class="pot-page-title">{{ pwaOwnerPageTitle }}</span>
 
-    <button
-      type="button"
-      class="pot-role-btn"
-      (click)="switchPwaRole()"
-      title="Switch between Admin / Owner and Customer"
-    >
-      <i class="bi bi-arrow-left-right"></i>
-      <span>Role</span>
-    </button>
+    <div class="pot-right">
+      <span
+        class="pot-timer"
+        *ngIf="pwaRole === 'owner'"
+        title="Owner session ends and logs out automatically after 1 hour"
+      >
+        <i class="bi bi-stopwatch-fill"></i>
+        <span>{{ formatOwnerSessionCountdown() }}</span>
+      </span>
+
+      <button
+        type="button"
+        class="pot-role-btn"
+        (click)="switchPwaRole()"
+        title="Switch Role / Sign Out"
+      >
+        <i class="bi bi-arrow-left-right"></i>
+        <span>Role</span>
+      </button>
+    </div>
   </header>
 
-  <!-- App-Only First Launch Role Prompt (Admin / Owner vs Customer) -->
+  <!-- App-Only Launch Role Prompt (Customer, Employee, Admin / Owner) -->
   <div class="pwa-role-gate" *ngIf="showPwaRoleGate">
-    <div class="pwa-role-card">
-      <div class="prg-mark" aria-hidden="true">CK</div>
-      <span class="prg-kicker">CAFE KUBERA APP</span>
-      <h2>Choose Mode</h2>
-      <p class="prg-sub">Select how you want to use the Cafe Kubera app</p>
-
-      <div class="prg-grid">
-        <button type="button" class="prg-box customer-box" (click)="choosePwaRole('customer')">
-          <span class="prg-icon"><i class="bi bi-cup-hot-fill"></i></span>
-          <strong>Customer</strong>
-          <small>Open regular homepage, menu, delivery &amp; games</small>
-        </button>
-
-        <button type="button" class="prg-box owner-box" (click)="choosePwaRole('owner')">
-          <span class="prg-icon"><i class="bi bi-shield-lock-fill"></i></span>
-          <strong>Admin / Owner</strong>
-          <small>Open Captain, Payment, Admin &amp; Dashboard portals</small>
-        </button>
+    <div class="pwa-role-card" [class.is-password-mode]="showOwnerPasswordModal">
+      <div class="prg-mark">
+        <img src="assets/img/logo.png" alt="Cafe Kubera logo" />
       </div>
+      <span class="prg-kicker">CAFE KUBERA APP</span>
+
+      <ng-container *ngIf="!showOwnerPasswordModal; else ownerPasswordView">
+        <h2>Choose Mode</h2>
+        <p class="prg-sub">Select how you want to use the Cafe Kubera app</p>
+
+        <div class="prg-notice" *ngIf="pwaRoleNotice">
+          <i class="bi bi-clock-history"></i>
+          <span>{{ pwaRoleNotice }}</span>
+        </div>
+
+        <div class="prg-grid">
+          <button type="button" class="prg-box customer-box" (click)="choosePwaRole('customer')">
+            <span class="prg-icon"><i class="bi bi-cup-hot-fill"></i></span>
+            <strong>Customer</strong>
+            <small>Open regular homepage, menu, delivery &amp; games</small>
+          </button>
+
+          <button type="button" class="prg-box employee-box" (click)="choosePwaRole('employee')">
+            <span class="prg-icon"><i class="bi bi-person-badge-fill"></i></span>
+            <strong>Employee</strong>
+            <small>Open Captain POS &amp; Payment cards</small>
+          </button>
+
+          <button type="button" class="prg-box owner-box" (click)="choosePwaRole('owner')">
+            <span class="prg-icon"><i class="bi bi-shield-lock-fill"></i></span>
+            <strong>Admin / Owner</strong>
+            <small>Password protected · Full hub (1 hr session)</small>
+          </button>
+        </div>
+      </ng-container>
+
+      <ng-template #ownerPasswordView>
+        <h2>Owner Verification</h2>
+        <p class="prg-sub">Enter password to unlock Admin &amp; Owner tools for 1 hour</p>
+
+        <form class="prg-pwd-form" (ngSubmit)="submitOwnerPassword()">
+          <div class="prg-pwd-alert" *ngIf="ownerPasswordError">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            <span>{{ ownerPasswordError }}</span>
+          </div>
+
+          <label class="prg-pwd-label" for="pwaOwnerPwdInput">Owner Password</label>
+          <div class="prg-pwd-input-wrap">
+            <i class="bi bi-key-fill prg-pwd-lead"></i>
+            <input
+              #ownerPwdInput
+              id="pwaOwnerPwdInput"
+              name="ownerPasswordInput"
+              [type]="showOwnerPasswordText ? 'text' : 'password'"
+              inputmode="numeric"
+              autocomplete="off"
+              [(ngModel)]="ownerPasswordInput"
+              placeholder="Enter Owner password"
+              class="prg-pwd-input"
+            />
+            <button
+              type="button"
+              class="prg-pwd-eye"
+              (click)="showOwnerPasswordText = !showOwnerPasswordText"
+              [attr.aria-label]="showOwnerPasswordText ? 'Hide password' : 'Show password'"
+            >
+              <i class="bi" [ngClass]="showOwnerPasswordText ? 'bi-eye-slash-fill' : 'bi-eye-fill'"></i>
+            </button>
+          </div>
+
+          <div class="prg-pwd-actions">
+            <button type="button" class="prg-btn ghost" (click)="cancelOwnerPasswordPrompt()">
+              <i class="bi bi-arrow-left"></i>
+              <span>Back</span>
+            </button>
+            <button type="submit" class="prg-btn gold">
+              <i class="bi bi-unlock-fill"></i>
+              <span>Unlock Hub</span>
+            </button>
+          </div>
+        </form>
+      </ng-template>
     </div>
   </div>
 
@@ -132,7 +206,7 @@
   </div>
 
 
-  <app-nav-bar *ngIf="!hideMarketingShell"></app-nav-bar>
+  <app-nav-bar *ngIf="showAppHeader"></app-nav-bar>
   <!-- floating-bell.component.html -->
   <div class="floating-bell" *ngIf="!hideCallWaiter" (click)="openFloatingBellPopup()">
     <i class="fas fa-concierge-bell"></i>

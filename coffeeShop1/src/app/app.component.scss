@@ -817,6 +817,29 @@
   box-shadow: 0 3px 10px rgba(205, 164, 94, 0.32);
 }
 
+.pot-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pot-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #f3d28e;
+  background: rgba(205, 164, 94, 0.14);
+  border: 1px solid rgba(205, 164, 94, 0.34);
+  white-space: nowrap;
+}
+
 .pot-role-btn {
   border: 1px solid rgba(205, 164, 94, 0.36);
   background: rgba(205, 164, 94, 0.12);
@@ -833,27 +856,38 @@
   text-overflow: ellipsis;
 }
 
-/* ---- Installed PWA App: Customer vs Admin/Owner Role Chooser ---- */
+/* ---- Installed PWA App: Customer, Employee & Admin/Owner Role Chooser ---- */
 .pwa-role-gate {
   position: fixed;
   inset: 0;
   z-index: 2147483100;
+  overflow-y: auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 18px;
+  padding: max(18px, env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom, 0px));
   background: radial-gradient(ellipse 95% 50% at 50% 0%, rgba(205, 164, 94, 0.2) 0%, #0c0b09 62%);
 }
 
 .pwa-role-card {
   width: 100%;
-  max-width: 400px;
+  max-width: 420px;
+  margin: auto;
   text-align: center;
   border-radius: 22px;
   padding: 24px 18px 20px;
   background: linear-gradient(155deg, #1b1711 0%, #0e0c09 100%);
   border: 1px solid rgba(205, 164, 94, 0.45);
   box-shadow: 0 24px 52px rgba(0, 0, 0, 0.78);
+
+  @media (min-width: 680px) {
+    max-width: 760px;
+    padding: 28px 24px 24px;
+
+    &.is-password-mode {
+      max-width: 440px;
+    }
+  }
 
   h2 {
     font-family: "Playfair Display", Georgia, serif;
@@ -865,19 +899,25 @@
 }
 
 .prg-mark {
-  width: 52px;
-  height: 52px;
-  margin: 0 auto 8px;
-  border-radius: 15px;
+  width: 66px;
+  height: 66px;
+  margin: 0 auto 10px;
+  padding: 6px;
+  border-radius: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: "Playfair Display", Georgia, serif;
-  font-size: 1.25rem;
-  font-weight: 800;
-  color: #0c0b09;
-  background: linear-gradient(135deg, #fff0c2 0%, #cda45e 100%);
-  box-shadow: 0 8px 20px rgba(205, 164, 94, 0.35);
+  background: radial-gradient(circle at 50% 35%, rgba(255, 240, 194, 0.2) 0%, rgba(28, 22, 14, 0.96) 76%);
+  border: 1px solid rgba(205, 164, 94, 0.55);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.55), 0 0 18px rgba(205, 164, 94, 0.22);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+  }
 }
 
 .prg-kicker {
@@ -894,10 +934,30 @@
   color: rgba(255, 248, 232, 0.68);
 }
 
+.prg-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #ffd992;
+  background: rgba(205, 164, 94, 0.14);
+  border: 1px solid rgba(243, 210, 142, 0.42);
+}
+
 .prg-grid {
   display: grid;
   grid-template-columns: 1fr;
   gap: 11px;
+
+  @media (min-width: 680px) {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
 }
 
 .prg-box {
@@ -936,6 +996,16 @@
     line-height: 1.3;
   }
 
+  &.employee-box {
+    border-color: rgba(74, 163, 223, 0.44);
+    background: linear-gradient(155deg, rgba(74, 163, 223, 0.13) 0%, rgba(16, 18, 22, 0.9) 100%);
+
+    .prg-icon {
+      color: #09131d;
+      background: linear-gradient(135deg, #bae6fd 0%, #38bdf8 100%);
+    }
+  }
+
   &.owner-box {
     border-color: rgba(205, 164, 94, 0.55);
     background: linear-gradient(155deg, rgba(205, 164, 94, 0.16) 0%, rgba(20, 17, 12, 0.92) 100%);
@@ -953,6 +1023,123 @@
   font-size: 1.2rem;
   color: #0c0b09;
   background: linear-gradient(135deg, #f3d28e 0%, #cda45e 100%);
+}
+
+.prg-pwd-form {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prg-pwd-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #fecaca;
+  background: rgba(220, 53, 69, 0.16);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+}
+
+.prg-pwd-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #cda45e;
+  margin-bottom: -4px;
+}
+
+.prg-pwd-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.prg-pwd-lead {
+  position: absolute;
+  left: 13px;
+  color: #cda45e;
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+
+.prg-pwd-input {
+  width: 100%;
+  height: 46px;
+  padding: 0 44px 0 38px;
+  border-radius: 13px;
+  border: 1px solid rgba(205, 164, 94, 0.4);
+  background: rgba(12, 10, 8, 0.9);
+  color: #fffef8;
+  font-size: 0.96rem;
+  letter-spacing: 2px;
+  outline: none;
+
+  &::placeholder {
+    letter-spacing: normal;
+    color: rgba(255, 248, 232, 0.4);
+  }
+
+  &:focus {
+    border-color: #f3d28e;
+    box-shadow: 0 0 0 3px rgba(205, 164, 94, 0.22);
+  }
+}
+
+.prg-pwd-eye {
+  position: absolute;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 248, 232, 0.68);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+
+  &:hover {
+    color: #f3d28e;
+  }
+}
+
+.prg-pwd-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.prg-btn {
+  height: 42px;
+  border-radius: 12px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+
+  &.ghost {
+    border: 1px solid rgba(205, 164, 94, 0.36);
+    background: rgba(255, 248, 232, 0.05);
+    color: #f3d28e;
+  }
+
+  &.gold {
+    border: none;
+    background: linear-gradient(135deg, #f3d28e 0%, #cda45e 100%);
+    color: #0c0b09;
+    box-shadow: 0 6px 16px rgba(205, 164, 94, 0.32);
+  }
 }
 
 

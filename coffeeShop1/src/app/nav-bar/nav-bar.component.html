@@ -25,7 +25,7 @@
 </div>
 
 <!-- ======= Header ======= -->
-<header id="header" class="fixed-top d-flex align-items-cente">
+<header id="header" class="fixed-top d-flex align-items-cente" [class.header-scrolled]="headerScrolled">
   <div class="container-fluid container-xl d-flex align-items-center justify-content-lg-between">
 
     <h1 class="logo me-auto me-lg-0"><a routerLink="/">Cafe Kubera</a></h1>
@@ -104,27 +104,25 @@
       (click)="navigateToMenu('book-a-table'); $event.preventDefault()">Book Table</a>
 
   </div>
+</header><!-- End Header -->
 
+<div [class.show]="showModal" class="backdrop" (click)="toggleModal(); $event.stopPropagation()"></div>
 
-
-  <div [class.show]="showModal" class="backdrop" (click)="toggleModal(); $event.stopPropagation()"></div>
-
-  <div [class.show]="showModal" class="right-modal">
-    <div class="cart-header">
-      <a class="cart-header-title">Your cart</a>
-      <button type="button" (click)="toggleModal(); $event.stopPropagation()" class="cart-close-btn"
-        aria-label="Close cart">×</button>
-    </div>
-
-    <div class="cart-body" *ngIf="showMenu || showCartIcon || showModal">
-      <app-items-cart (cartDataListCount)="updateCartCount($event)" (closeCartModal)="toggleModal()"
-        (orderProcessingStatus)="captureOrderProcessingStatus($event)"
-        (orderingResponse)="captureOrderProcessingResponse($event)"> </app-items-cart>
-    </div>
+<div [class.show]="showModal" class="right-modal">
+  <div class="cart-header">
+    <a class="cart-header-title">Your cart</a>
+    <button type="button" (click)="toggleModal(); $event.stopPropagation()" class="cart-close-btn"
+      aria-label="Close cart">×</button>
   </div>
 
-  <app-booking-order [orderProcessingStatus]="orderProcessingStatus" [response]="response"></app-booking-order>
-</header><!-- End Header -->
+  <div class="cart-body" *ngIf="showMenu || showCartIcon || showModal">
+    <app-items-cart (cartDataListCount)="updateCartCount($event)" (closeCartModal)="toggleModal()"
+      (orderProcessingStatus)="captureOrderProcessingStatus($event)"
+      (orderingResponse)="captureOrderProcessingResponse($event)"> </app-items-cart>
+  </div>
+</div>
+
+<app-booking-order [orderProcessingStatus]="orderProcessingStatus" [response]="response"></app-booking-order>
 
 <!-- Delivery sub-header: address + profile -->
 <div class="delivery-subheader" *ngIf="showDeliverySubheader" [class.subheader-scrolled]="subheaderScrolled">

@@ -16,6 +16,7 @@ import {
   USE_DATABASE
 } from '../common/constanst';
 import { deliveryDisplayTableNo } from '../common/delivery.utils';
+import { isPwaAppMode } from '../common/pwa-mode.utils';
 import {
   applyOrderItemStatusUpdate,
   isOrderItemActionPending
@@ -1305,13 +1306,17 @@ export class CaptainPageComponent implements AfterViewInit {
       queryParams['tableCustomerName'] = this.tableCustomerName;
     }
 
-    const tree = this.router.createUrlTree(['/menu'], { queryParams, fragment: 'menu' });
-    let url = this.router.serializeUrl(tree);
-    if (window.location.pathname.includes('/coffeeShop1')) {
-      url = '/coffeeShop1' + url;
-    }
+    if (isPwaAppMode()) {
+      void this.router.navigate(['/menu'], { queryParams, fragment: 'menu' });
+    } else {
+      const tree = this.router.createUrlTree(['/menu'], { queryParams, fragment: 'menu' });
+      let url = this.router.serializeUrl(tree);
+      if (window.location.pathname.includes('/coffeeShop1')) {
+        url = '/coffeeShop1' + url;
+      }
 
-    window.open(url, '_blank');
+      window.open(url, '_blank');
+    }
     this.closeOrderMenuModal();
   }
 
@@ -1362,6 +1367,11 @@ export class CaptainPageComponent implements AfterViewInit {
     }
     if (customerName) {
       queryParams['tableCustomerName'] = customerName;
+    }
+
+    if (isPwaAppMode()) {
+      void this.router.navigate(['/menu'], { queryParams, fragment: 'menu' });
+      return;
     }
 
     const tree = this.router.createUrlTree(['/menu'], { queryParams, fragment: 'menu' });
