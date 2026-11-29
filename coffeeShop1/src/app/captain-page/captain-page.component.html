@@ -873,7 +873,15 @@
 
               <td class="text-center">
                 <div *ngIf="item.status === 'progress'">
-                  <button class="btn-glass-success" (click)="updateOrderItem(item, 'Done')">Done</button>
+                  <button
+                    type="button"
+                    class="btn-glass-success btn-item-action"
+                    [disabled]="isItemUpdating(item)"
+                    (click)="updateOrderItem(item, 'Done')"
+                  >
+                    <span *ngIf="isItemUpdating(item, 'Done')" class="btn-inline-spinner" aria-label="Updating"></span>
+                    <span *ngIf="!isItemUpdating(item, 'Done')">Done</span>
+                  </button>
                 </div>
               </td>
               <td class="text-center">
@@ -884,7 +892,15 @@
 
               <td class="text-center">
                 <div *ngIf="item.status === 'progress'">
-                  <button class="btn-glass-danger" (click)="updateOrderItem(item, 'Cancel')">Cancel</button>
+                  <button
+                    type="button"
+                    class="btn-glass-danger btn-item-action"
+                    [disabled]="isItemUpdating(item)"
+                    (click)="updateOrderItem(item, 'Cancel')"
+                  >
+                    <span *ngIf="isItemUpdating(item, 'Cancel')" class="btn-inline-spinner" aria-label="Cancelling"></span>
+                    <span *ngIf="!isItemUpdating(item, 'Cancel')">Cancel</span>
+                  </button>
                 </div>
               </td>
             </tr>

@@ -130,7 +130,6 @@ ngOnInit(){
       } else if (SELF_ORDERING_ENABLED) {
         sessionStorage.setItem('order_mode', 'self');
         sessionStorage.removeItem('isCap');
-        sessionStorage.removeItem('hasSeenMenuDemo');
         this.isCap = null;
         this.diable_login_btn = false;
         this.showMenu = true;

@@ -380,7 +380,15 @@
         
         <td > 
           <div *ngIf="item.status === 'progress'">
-          <button style=" background-color: #d49b3b; color: #11100e;"    (click)="updateOrderItem(item,'Done')">Done</button>
+          <button
+            type="button"
+            class="btn-item-action"
+            style=" background-color: #d49b3b; color: #11100e;"
+            [disabled]="isItemUpdating(item)"
+            (click)="updateOrderItem(item,'Done')">
+            <span *ngIf="isItemUpdating(item, 'Done')" class="btn-inline-spinner" aria-label="Updating"></span>
+            <span *ngIf="!isItemUpdating(item, 'Done')">Done</span>
+          </button>
           </div>
         </td>
         <td > 
@@ -392,7 +400,15 @@
   
           <td>
             <div *ngIf="item.status === 'progress'">
-             <button style=" background-color: #d49b3b; color: #11100e;"   (click)="updateOrderItem(item,'Cancel')">Cancel</button>
+             <button
+               type="button"
+               class="btn-item-action"
+               style=" background-color: #d49b3b; color: #11100e;"
+               [disabled]="isItemUpdating(item)"
+               (click)="updateOrderItem(item,'Cancel')">
+               <span *ngIf="isItemUpdating(item, 'Cancel')" class="btn-inline-spinner" aria-label="Cancelling"></span>
+               <span *ngIf="!isItemUpdating(item, 'Cancel')">Cancel</span>
+             </button>
           </div>
           </td>
         <!-- Add more data cells as needed -->
@@ -599,7 +615,15 @@
         
         <td > 
           <div *ngIf="item.status === 'progress'">
-          <button style=" background-color: #d49b3b; color: #11100e;"    (click)="updateOrderItem(item,'Done')">Done</button>
+          <button
+            type="button"
+            class="btn-item-action"
+            style=" background-color: #d49b3b; color: #11100e;"
+            [disabled]="isItemUpdating(item)"
+            (click)="updateOrderItem(item,'Done')">
+            <span *ngIf="isItemUpdating(item, 'Done')" class="btn-inline-spinner" aria-label="Updating"></span>
+            <span *ngIf="!isItemUpdating(item, 'Done')">Done</span>
+          </button>
           </div>
         </td>
         <td > 
@@ -611,7 +635,15 @@
   
           <td>
             <div *ngIf="item.status === 'progress'">
-             <button style=" background-color: #d49b3b; color: #11100e;"   (click)="updateOrderItem(item,'Cancel')">Cancel</button>
+             <button
+               type="button"
+               class="btn-item-action"
+               style=" background-color: #d49b3b; color: #11100e;"
+               [disabled]="isItemUpdating(item)"
+               (click)="updateOrderItem(item,'Cancel')">
+               <span *ngIf="isItemUpdating(item, 'Cancel')" class="btn-inline-spinner" aria-label="Cancelling"></span>
+               <span *ngIf="!isItemUpdating(item, 'Cancel')">Cancel</span>
+             </button>
           </div>
           </td>
         <!-- Add more data cells as needed -->

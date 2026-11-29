@@ -4,8 +4,6 @@ import { Subject } from 'rxjs';
 import { MenuDataService } from '../service/menu-data.service';
 import {
   MenuCourseGroup,
-  MenuDirectorySection,
-  buildMenuDirectory,
   filterMenuItemsList,
   formatMenuLabel,
   groupMenuItemsByCourse,
@@ -23,14 +21,11 @@ import {
 export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
   filteredMenuItems: any[] = [];
   groupedMenuSections: MenuCourseGroup[] = [];
-  menuDirectory: MenuDirectorySection[] = [];
   activeCuisine: string = 'all';
   activeCategory: string = 'all';
   activeVegFilter: 'all' | 'veg' | 'non-veg' = 'all';
   mustTryOnly: boolean = false;
   isLoading: boolean = false;
-  isCategorySheetOpen: boolean = false;
-  categorySheetSearch: string = '';
   expandedCourses = new Set<string>();
   showMenu: boolean = true;
   showCourse: boolean = true;
@@ -179,13 +174,6 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
       });
     }
 
-    // Build cuisine directory for quick mobile navigation sheet
-    this.menuDirectory = buildMenuDirectory(
-      this.menuCourseCuisineList.cuisines || [],
-      this.menuCourseList,
-      this.menuItemsList
-    );
-
     this.activeVegFilter = preserveSelection ? prevVeg : 'all';
     if (!preserveSelection) {
       this.mustTryOnly = false;
@@ -210,7 +198,7 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   private updateBodyScrollLock(): void {
-    document.body.style.overflow = this.showModal || this.isCategorySheetOpen ? 'hidden' : '';
+    document.body.style.overflow = this.showModal ? 'hidden' : '';
   }
 
   // -----------------------------------------------------------------------------
@@ -278,32 +266,6 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
     return this.formatCategoryLabel(this.activeCuisine);
   }
 
-  get filteredDirectorySections(): MenuDirectorySection[] {
-    const q = (this.categorySheetSearch || '').toLowerCase().trim();
-    if (!q) {
-      return this.menuDirectory;
-    }
-    return this.menuDirectory
-      .map((sec) => {
-        const cuisineMatches = sec.label.toLowerCase().includes(q) || sec.cuisineType.toLowerCase().includes(q);
-        if (cuisineMatches) {
-          return sec;
-        }
-        const matchedCats = sec.categories.filter(
-          (cat) => cat.label.toLowerCase().includes(q) || cat.courseType.toLowerCase().includes(q)
-        );
-        if (matchedCats.length === 0) {
-          return null;
-        }
-        return {
-          ...sec,
-          categories: matchedCats,
-          count: matchedCats.reduce((sum, c) => sum + c.count, 0)
-        };
-      })
-      .filter((sec): sec is MenuDirectorySection => sec !== null);
-  }
-
   get areAllSectionsExpanded(): boolean {
     if (this.groupedMenuSections.length === 0) return false;
     return this.groupedMenuSections.every((g) => this.expandedCourses.has(g.courseType));
@@ -349,35 +311,6 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
 
   collapseAllSections(): void {
     this.expandedCourses.clear();
-  }
-
-  openCategorySheet(): void {
-    this.categorySheetSearch = '';
-    this.isCategorySheetOpen = true;
-    this.updateBodyScrollLock();
-  }
-
-  closeCategorySheet(): void {
-    this.isCategorySheetOpen = false;
-    this.updateBodyScrollLock();
-  }
-
-  jumpToCategoryFromSheet(cuisineType: string, courseType: string = 'all'): void {
-    this.searchTerm = '';
-    if (cuisineType === 'all') {
-      this.selectCuisine('all');
-    } else {
-      this.selectCuisine(cuisineType);
-      if (courseType && courseType !== 'all') {
-        this.selectCategory(courseType);
-      } else if (this.filteredMenuCourseList.length > 1) {
-        this.selectCategory('all');
-      }
-    }
-    this.closeCategorySheet();
-    setTimeout(() => {
-      this.menuContainer?.nativeElement?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
   }
 
   trackByCourseType(_index: number, group: MenuCourseGroup): string {

@@ -276,13 +276,14 @@
                       {{ link.badge }}
                     </span>
                   </div>
-                  <code class="link-path-badge">{{ link.path }}</code>
+                  <code class="link-path-badge">{{ getLinkKey(link) }}</code>
                 </div>
               </div>
 
               <div class="card-actions-row compact-actions">
                 <a 
-                  [routerLink]="link.path" 
+                  [routerLink]="link.path"
+                  [queryParams]="link.queryParams || null"
                   class="btn-open-link sm" 
                   target="_blank"
                   title="Open Page">
@@ -291,10 +292,10 @@
 
                 <button 
                   class="btn-copy-link sm" 
-                  (click)="copyLinkUrl(link.path)"
-                  [title]="copiedLinkPath === link.path ? 'Copied URL!' : 'Copy Link URL'">
-                  <i class="bi" [class.bi-check-lg]="copiedLinkPath === link.path" [class.bi-clipboard]="copiedLinkPath !== link.path"></i>
-                  <span>{{ copiedLinkPath === link.path ? 'Copied' : 'Copy' }}</span>
+                  (click)="copyLinkUrl(link)"
+                  [title]="copiedLinkPath === getLinkKey(link) ? 'Copied URL!' : 'Copy Link URL'">
+                  <i class="bi" [class.bi-check-lg]="copiedLinkPath === getLinkKey(link)" [class.bi-clipboard]="copiedLinkPath !== getLinkKey(link)"></i>
+                  <span>{{ copiedLinkPath === getLinkKey(link) ? 'Copied' : 'Copy' }}</span>
                 </button>
               </div>
 

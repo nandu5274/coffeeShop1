@@ -16,6 +16,10 @@ import {
   USE_DATABASE
 } from '../common/constanst';
 import { deliveryDisplayTableNo } from '../common/delivery.utils';
+import {
+  applyOrderItemStatusUpdate,
+  isOrderItemActionPending
+} from '../common/order-view.utils';
 import { CustomerService } from '../service/customer.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DeliveryHistoryService } from '../service/delivery-history.service';
@@ -38,6 +42,7 @@ export class CaptainPageComponent implements AfterViewInit {
   pageType: any = "cap";
   showSpinner: Boolean = false;
   isRefreshingOrderDetails: boolean = false;
+  updatingItemActions: Record<string, string> = {};
   showMenuOrderModal: Boolean = false;
   approvedShowSpinner: Boolean = false;
   showCheckOutModal: Boolean = false;
@@ -1639,39 +1644,45 @@ export class CaptainPageComponent implements AfterViewInit {
     return order?.id || index;
   }
 
+  isItemUpdating(orderItem: any, status?: string): boolean {
+    return isOrderItemActionPending(this.updatingItemActions, orderItem, status);
+  }
+
   updateOrderItem(orderItem: any, Status: any) {
-    this.showSpinner = true;
+    const itemKey = String(orderItem?.id ?? '');
+    if (!itemKey || this.updatingItemActions[itemKey]) {
+      return;
+    }
+
+    // Track per-button loading so other items remain interactive concurrently
+    this.updatingItemActions[itemKey] = String(Status);
+    this.cdr.detectChanges();
+
     this.graphqlService.updateOrderItem(orderItem.id, Status).subscribe(
       (result: any) => {
-        let orderItemResponse = result.data.update_kubera_order_item.returning[0];
-        this.orderItemsStatusList.forEach((order: any) => {
-          if (order.id == orderItemResponse.order_id) {
-            order.order_items = order.order_items.map((item: any) => {
-              if (item.id == orderItemResponse.id) {
-                // Create a new object with updated properties
-                return { ...item, status: orderItemResponse.status };
+        try {
+          const orderItemResponse = result?.data?.update_kubera_order_item?.returning?.[0];
+          if (orderItemResponse) {
+            applyOrderItemStatusUpdate(this.orderItemsStatusList, orderItemResponse);
+            this.ApprovedOrderList.forEach((approvedOrder: any) => {
+              if (approvedOrder?.order?.id == orderItemResponse.order_id && Array.isArray(approvedOrder.orderItems)) {
+                approvedOrder.orderItems = approvedOrder.orderItems.map((item: any) =>
+                  item.id == orderItemResponse.id
+                    ? { ...item, status: orderItemResponse.status }
+                    : item
+                );
               }
-              return item;
             });
-            // Optionally, you might want to break out of the loop if the ID is unique
-            return;
           }
-        });
-        this.ApprovedOrderList.forEach((approvedOrder: any) => {
-          if (approvedOrder?.order?.id == orderItemResponse.order_id && Array.isArray(approvedOrder.orderItems)) {
-            approvedOrder.orderItems = approvedOrder.orderItems.map((item: any) =>
-              item.id == orderItemResponse.id
-                ? { ...item, status: orderItemResponse.status }
-                : item
-            );
-          }
-        });
-        this.showSpinner = false;
-        this.cdr.detectChanges();
-        console.log(result.data); // This will contain the data you queried
+          console.log(result?.data);
+        } finally {
+          delete this.updatingItemActions[itemKey];
+          this.cdr.detectChanges();
+        }
       },
       (error: any) => {
-        this.showSpinner = false;
+        delete this.updatingItemActions[itemKey];
+        this.cdr.detectChanges();
         console.error('Error fetching data:', error);
       }
     );

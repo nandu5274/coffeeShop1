@@ -200,67 +200,7 @@
 
     </div>
   </div>
-
-  <!-- Floating Quick-Jump Categories Button -->
-  <button *ngIf="showMenu && !isLoading && menuDirectory.length > 0 && !showModal && !isCategorySheetOpen" type="button"
-    class="floating-menu-nav-btn" (click)="openCategorySheet()">
-    <i class="bi bi-grid-fill"></i>
-    <span>Menu</span>
-    <span class="nav-pill-divider">·</span>
-    <span class="nav-pill-current">{{ activeSelectionLabel }}</span>
-  </button>
 </section><!-- End Menu Section -->
-
-<!-- ======= Quick Category Jump Sheet ======= -->
-<div *ngIf="isCategorySheetOpen" class="cat-sheet-overlay" (click)="closeCategorySheet()">
-  <div class="cat-sheet-card" (click)="$event.stopPropagation()">
-    <div class="cat-sheet-handle" aria-hidden="true"></div>
-    <div class="cat-sheet-header">
-      <div>
-        <h3>Browse Menu</h3>
-        <span class="cat-sheet-sub">{{ totalMenuItemsCount }} dishes in {{ menuDirectory.length }} groups</span>
-      </div>
-      <button type="button" class="modal-close-v2" (click)="closeCategorySheet()"
-        aria-label="Close categories">&times;</button>
-    </div>
-
-    <div class="cat-sheet-search-box">
-      <i class="bi bi-search"></i>
-      <input type="text" [(ngModel)]="categorySheetSearch" placeholder="Jump to coffee, pizza, snacks..."
-        aria-label="Filter menu sections" />
-      <button type="button" *ngIf="categorySheetSearch" (click)="categorySheetSearch = ''"
-        aria-label="Clear section filter">&times;</button>
-    </div>
-
-    <div class="cat-sheet-scroll">
-      <button type="button" class="cat-sheet-all-btn" [class.active]="activeCuisine === 'all' && !isSearchEnabled"
-        (click)="jumpToCategoryFromSheet('all')">
-        <span><i class="bi bi-collection me-2"></i>All Menu Sections</span>
-        <span class="cat-count-pill">{{ totalMenuItemsCount }}</span>
-      </button>
-
-      <div *ngFor="let sec of filteredDirectorySections" class="cat-sheet-group">
-        <div class="cat-sheet-group-title" (click)="jumpToCategoryFromSheet(sec.cuisineType)">
-          <span>{{ sec.label }}</span>
-          <span class="cat-group-meta">{{ sec.count }} items</span>
-        </div>
-        <div class="cat-sheet-chips">
-          <button type="button" *ngFor="let cat of sec.categories" class="cat-sheet-chip"
-            [class.active]="!isSearchEnabled && activeCuisine === cat.cuisineType && activeCategory === cat.courseType"
-            (click)="jumpToCategoryFromSheet(cat.cuisineType, cat.courseType)">
-            <span *ngIf="cat.emj" class="cat-chip-emj">{{ cat.emj }}</span>
-            <span>{{ cat.label }}</span>
-            <span class="cat-chip-count">{{ cat.count }}</span>
-          </button>
-        </div>
-      </div>
-
-      <div *ngIf="filteredDirectorySections.length === 0" class="cat-sheet-empty">
-        No menu section matches "{{ categorySheetSearch }}"
-      </div>
-    </div>
-  </div>
-</div>
 
 
 <!-- ======= Detail Modal (View Only - No Add to Bowl) ======= -->

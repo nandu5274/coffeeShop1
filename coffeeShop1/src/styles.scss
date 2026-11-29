@@ -1357,3 +1357,33 @@ app-nav-bar {
   width: 100% !important;
   z-index: 10005 !important;
 }
+
+.btn-item-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 56px;
+  min-height: 30px;
+
+  &:disabled {
+    opacity: 0.78;
+    cursor: wait;
+  }
+}
+
+.btn-inline-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-bottom-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: btn-inline-spin 0.7s linear infinite;
+}
+
+@keyframes btn-inline-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -35,6 +35,7 @@ import {
 export interface SystemLinkItem {
   title: string;
   path: string;
+  queryParams?: Record<string, string>;
   category: 'staff' | 'store' | 'analytics';
   icon: string;
   description: string;
@@ -108,6 +109,15 @@ export class AdminComponent implements OnInit, OnDestroy {
   private removeMouseMoveListener: (() => void) | null = null;
 
   public systemLinks: SystemLinkItem[] = [
+    {
+      title: 'Digital Menu (D-Menu)',
+      path: '/dmenu',
+      category: 'store',
+      icon: 'bi-journal-richtext',
+      description: 'Public view-only digital menu with search, Veg/Non-Veg filters, and Barista/Continental/Indo-Chinese accordions (/d-menu alias).',
+      badge: 'D-Menu',
+      badgeClass: 'badge-info'
+    },
     {
       title: 'System Health Monitor',
       path: '/health',
@@ -208,13 +218,23 @@ export class AdminComponent implements OnInit, OnDestroy {
       badgeClass: 'badge-primary'
     },
     {
-      title: 'Digital Menu Catalog',
+      title: 'Interactive Order Menu',
       path: '/menu',
       category: 'store',
       icon: 'bi-cup-hot-fill',
-      description: 'Digital menu catalog with categories, cart, and self-ordering.',
-      badge: 'Menu',
+      description: 'Customer menu catalog with categories, cart, and table self-ordering.',
+      badge: 'Order Menu',
       badgeClass: 'badge-primary'
+    },
+    {
+      title: 'Captain Direct Table Menu',
+      path: '/menu',
+      queryParams: { isCap: 'true' },
+      category: 'staff',
+      icon: 'bi-card-list',
+      description: 'Captain POS menu mode with direct table ordering, CAP shortcut, and loyalty point checker.',
+      badge: 'CAP Menu',
+      badgeClass: 'badge-warning'
     },
     {
       title: '3D Augmented Reality (AR)',
@@ -223,6 +243,15 @@ export class AdminComponent implements OnInit, OnDestroy {
       icon: 'bi-cube-fill',
       description: 'AR camera view for 3D food item visualization on customer devices.',
       badge: '3D / AR',
+      badgeClass: 'badge-purple'
+    },
+    {
+      title: 'AR Quick Short Link',
+      path: '/ar',
+      category: 'store',
+      icon: 'bi-qr-code-scan',
+      description: 'Short /ar entrypoint for 3D Augmented Reality dish viewing and table QR links.',
+      badge: 'AR Short',
       badgeClass: 'badge-purple'
     },
     {
@@ -244,6 +273,24 @@ export class AdminComponent implements OnInit, OnDestroy {
       badgeClass: 'badge-secondary'
     },
     {
+      title: 'Delivery Checkout',
+      path: '/delivery/checkout',
+      category: 'store',
+      icon: 'bi-bag-check-fill',
+      description: 'Online delivery checkout page with promo coupons, UPI QR / COD selection, and order placement.',
+      badge: 'Checkout',
+      badgeClass: 'badge-success'
+    },
+    {
+      title: 'Delivery Order Confirmation',
+      path: '/delivery/confirmation',
+      category: 'store',
+      icon: 'bi-receipt-cutoff',
+      description: 'Order confirmation receipt and UPI payment QR view shown after delivery placement.',
+      badge: 'Receipt',
+      badgeClass: 'badge-info'
+    },
+    {
       title: 'Active Delivery Tracking',
       path: '/delivery/orders',
       category: 'store',
@@ -251,6 +298,15 @@ export class AdminComponent implements OnInit, OnDestroy {
       description: 'Live order tracking status for pending online delivery orders.',
       badge: 'Tracking',
       badgeClass: 'badge-info'
+    },
+    {
+      title: 'Delivery Unavailable Page',
+      path: '/delivery/unavailable',
+      category: 'store',
+      icon: 'bi-slash-circle',
+      description: 'Notice page displayed when online delivery ordering is disabled.',
+      badge: 'Fallback',
+      badgeClass: 'badge-secondary'
     },
     {
       title: 'Customer Profile & Orders',
@@ -290,16 +346,25 @@ export class AdminComponent implements OnInit, OnDestroy {
     }
   ];
 
+  public getLinkKey(link: SystemLinkItem): string {
+    if (!link.queryParams || Object.keys(link.queryParams).length === 0) {
+      return link.path;
+    }
+    const qs = new URLSearchParams(link.queryParams).toString();
+    return `${link.path}?${qs}`;
+  }
+
   get filteredSystemLinks(): SystemLinkItem[] {
     return this.systemLinks.filter((link) => {
       const matchCategory =
         this.activeLinkCategory === 'all' || link.category === this.activeLinkCategory;
 
       const q = (this.linkSearchQuery || '').toLowerCase().trim();
+      const fullPath = this.getLinkKey(link).toLowerCase();
       const matchSearch =
         !q ||
         link.title.toLowerCase().includes(q) ||
-        link.path.toLowerCase().includes(q) ||
+        fullPath.includes(q) ||
         link.description.toLowerCase().includes(q) ||
         link.badge.toLowerCase().includes(q);
 
@@ -307,12 +372,13 @@ export class AdminComponent implements OnInit, OnDestroy {
     });
   }
 
-  public copyLinkUrl(path: string): void {
-    const fullUrl = window.location.origin + path;
+  public copyLinkUrl(link: SystemLinkItem): void {
+    const key = this.getLinkKey(link);
+    const fullUrl = window.location.origin + key;
     navigator.clipboard.writeText(fullUrl).then(() => {
-      this.copiedLinkPath = path;
+      this.copiedLinkPath = key;
       setTimeout(() => {
-        if (this.copiedLinkPath === path) {
+        if (this.copiedLinkPath === key) {
           this.copiedLinkPath = null;
         }
       }, 2500);

@@ -8,8 +8,6 @@ import { MenuDataService } from '../service/menu-data.service';
 import { SELF_ORDERING_ENABLED } from '../common/constanst';
 import {
   MenuCourseGroup,
-  MenuDirectorySection,
-  buildMenuDirectory,
   filterMenuItemsList,
   formatMenuLabel,
   groupMenuItemsByCourse,
@@ -29,14 +27,11 @@ import { Subject, takeUntil } from 'rxjs';
 export class ItemsMenuComponent implements AfterViewInit, OnInit, OnDestroy {
   filteredMenuItems: any = [];
   groupedMenuSections: MenuCourseGroup[] = [];
-  menuDirectory: MenuDirectorySection[] = [];
   activeCuisine: string = 'all';
   activeCategory: string = 'all';
   activeVegFilter: 'all' | 'veg' | 'non-veg' = 'all';
   mustTryOnly: boolean = false;
   isLoading: boolean = false;
-  isCategorySheetOpen: boolean = false;
-  categorySheetSearch: string = '';
   expandedCourses = new Set<string>();
   private menuFlagBound: boolean = false;
   private lastMenuFingerprint: string = '';
@@ -46,8 +41,6 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit, OnDestroy {
     private router: Router, private menuDataService: MenuDataService) { }
   showMenu: any = false
   showCourse: any = false
-  showFirstTimeDemo: boolean = false;
-  demoStep: number = 1;
   showChefSplPopup: boolean = false;
   chefSplItems: any[] = [];
 
@@ -85,43 +78,19 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit, OnDestroy {
     });
   }
 
-  checkFirstTimeUserDemo() {
-    this.isCap = sessionStorage.getItem('isCap');
-    if (this.isCap === 'true' || this.isCap === true) {
-      this.showFirstTimeDemo = false;
-      return;
-    }
-    if (sessionStorage.getItem('hasSeenMenuDemo') === 'true') {
-      this.showFirstTimeDemo = false;
-      return;
-    }
-    if (this.showChefSplPopup) {
-      return;
-    }
-    this.tableNumber = sessionStorage.getItem('table');
-    this.tablePlace = sessionStorage.getItem('tablePlace');
-    this.showFirstTimeDemo = true;
-    this.demoStep = 1;
-  }
-
   openChefSplPopup(isAuto: boolean = true) {
     if (!this.sharedService.getShowMenuFlagData()) {
       return;
     }
     if (isAuto && sessionStorage.getItem('hasSeenChefSplPopup') === 'true') {
-      this.checkFirstTimeUserDemo();
       return;
     }
     this.chefSplItems = this.menuItemsList.filter(
       (item: any) => item.cuisine === 'ChefSPL'
     );
     if (this.chefSplItems.length === 0) {
-      if (isAuto) {
-        this.checkFirstTimeUserDemo();
-      }
       return;
     }
-    this.showFirstTimeDemo = false;
     this.showChefSplPopup = true;
     this.updateBodyScrollLock();
   }
@@ -130,46 +99,8 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit, OnDestroy {
     this.showChefSplPopup = false;
     sessionStorage.setItem('hasSeenChefSplPopup', 'true');
     this.updateBodyScrollLock();
-    this.checkFirstTimeUserDemo();
   }
 
-  openDemo() {
-    this.demoStep = 1;
-    this.showFirstTimeDemo = true;
-    this.updateBodyScrollLock();
-  }
-
-  get demoTotalSteps(): number {
-    return this.isSelfOrderMode ? 3 : 2;
-  }
-
-  get demoStepIndexes(): number[] {
-    return Array.from({ length: this.demoTotalSteps }, (_, i) => i + 1);
-  }
-
-  /** Swipe-categories tip step index (1 when not self-order, 2 when self-order). */
-  get demoSwipeStep(): number {
-    return this.isSelfOrderMode ? 2 : 1;
-  }
-
-  /** Tap-category tip step index. */
-  get demoTapStep(): number {
-    return this.isSelfOrderMode ? 3 : 2;
-  }
-
-  nextDemoStep() {
-    if (this.demoStep < this.demoTotalSteps) {
-      this.demoStep++;
-    } else {
-      this.dismissDemo();
-    }
-  }
-
-  dismissDemo() {
-    this.showFirstTimeDemo = false;
-    sessionStorage.setItem('hasSeenMenuDemo', 'true');
-    this.updateBodyScrollLock();
-  }
   public loadScript(url: string) {
     let node = document.createElement('script');
     node.src = url;
@@ -253,9 +184,7 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit, OnDestroy {
   private updateBodyScrollLock(): void {
     const anyOpen = Boolean(
       this.showModal ||
-      this.isCategorySheetOpen ||
       this.showChefSplPopup ||
-      this.showFirstTimeDemo ||
       this.showPointCheckerModal
     );
     document.body.style.overflow = anyOpen ? 'hidden' : '';
@@ -561,14 +490,7 @@ onFlavourChange() {
       });
     }
 
-    // Build cuisine directory for quick mobile navigation sheet
-    this.menuDirectory = buildMenuDirectory(
-      this.menuCourseCuisineList.cuisines || [],
-      this.menuCourseList,
-      this.menuItemsList
-    );
-
-    // Preserve previous filters on silent SWR refresh, otherwise open on first cuisine cleanly
+    // Preserve previous filters on silent SWR refresh, otherwise open full ordered list cleanly
     this.activeVegFilter = preserveSelection ? prevVeg : 'all';
     if (!preserveSelection) {
       this.mustTryOnly = false;
@@ -648,32 +570,6 @@ onFlavourChange() {
     return this.formatCategoryLabel(this.activeCuisine);
   }
 
-  get filteredDirectorySections(): MenuDirectorySection[] {
-    const q = (this.categorySheetSearch || '').toLowerCase().trim();
-    if (!q) {
-      return this.menuDirectory;
-    }
-    return this.menuDirectory
-      .map((sec) => {
-        const cuisineMatches = sec.label.toLowerCase().includes(q) || sec.cuisineType.toLowerCase().includes(q);
-        if (cuisineMatches) {
-          return sec;
-        }
-        const matchedCats = sec.categories.filter(
-          (cat) => cat.label.toLowerCase().includes(q) || cat.courseType.toLowerCase().includes(q)
-        );
-        if (matchedCats.length === 0) {
-          return null;
-        }
-        return {
-          ...sec,
-          categories: matchedCats,
-          count: matchedCats.reduce((sum, c) => sum + c.count, 0)
-        };
-      })
-      .filter((sec): sec is MenuDirectorySection => sec !== null);
-  }
-
   get areAllSectionsExpanded(): boolean {
     if (this.groupedMenuSections.length === 0) return false;
     return this.groupedMenuSections.every((g) => this.expandedCourses.has(g.courseType));
@@ -720,33 +616,6 @@ onFlavourChange() {
 
   collapseAllSections(): void {
     this.expandedCourses.clear();
-  }
-
-  openCategorySheet(): void {
-    this.categorySheetSearch = '';
-    this.isCategorySheetOpen = true;
-    this.updateBodyScrollLock();
-  }
-
-  closeCategorySheet(): void {
-    this.isCategorySheetOpen = false;
-    this.updateBodyScrollLock();
-  }
-
-  jumpToCategoryFromSheet(cuisineType: string, courseType: string = 'all'): void {
-    this.searchTerm = '';
-    if (cuisineType === 'all') {
-      this.selectCuisine('all');
-    } else {
-      this.selectCuisine(cuisineType);
-      if (courseType && courseType !== 'all') {
-        this.selectCategory(courseType);
-      } else if (this.filteredMenuCourseList.length > 1) {
-        this.selectCategory('all');
-      }
-    }
-    this.closeCategorySheet();
-    setTimeout(() => this.scrollToMenuContainer(), 60);
   }
 
   showAllCategoriesAcrossMenu(): void {
