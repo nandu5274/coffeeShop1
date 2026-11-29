@@ -728,11 +728,11 @@ padding-right: 4px;
 /* --- Settings Dropdown & Glassmorphism Menu --- */
 .settings-dropdown.floating-settings {
   z-index: 99999;
-  height: 40px;
-  width: 40px;
+  height: 38px;
+  width: 38px;
   position: fixed;
-  top: 100px; // stick to top right side (below topbar)
-  right: 20px;
+  top: 108px; // Clear fixed topbar + navbar cleanly
+  right: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -955,12 +955,18 @@ padding-right: 4px;
 /* Responsive adjustment for settings drop-down alignment on smaller screens */
 @media (max-width: 991px) {
   .settings-dropdown.floating-settings {
-    top: 90px;
-    right: 15px;
+    top: 108px;
+    right: 12px;
+    height: 34px;
+    width: 34px;
+
+    .settings-btn {
+      font-size: 0.95rem;
+    }
 
     .settings-menu {
-      right: 15px;
-      top: 160px;
+      right: 12px;
+      top: 150px;
     }
   }
 }

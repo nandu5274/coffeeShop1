@@ -18,9 +18,6 @@ body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
 .book-a-table-btn,
 #hero .btn-menu,
 #hero .btn-book,
-.menu-page-v2 .cap-btn,
-.menu-page-v2 .add-bowl-v2,
-.menu-page-v2 .qty-control-v2 button,
 .chef-spl-cta {
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%) !important;
   backdrop-filter: blur(12px) saturate(140%) !important;
@@ -555,7 +552,7 @@ body.light-mode {
   #why-us {
     background: #eceef1 !important;
   }
-  #menu {
+  #menu:not(.menu-page-v2) {
     background: rgba(255, 255, 255, 0.45) !important;
   }
   #specials {
@@ -581,7 +578,6 @@ body.light-mode {
   #why-us .box,
   .chefs .member,
   .contact .info-box,
-  .modal-card-v2,
   .cust-login,
   .card,
   .dashboard-card,

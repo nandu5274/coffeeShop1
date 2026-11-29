@@ -2,6 +2,18 @@ import { AfterViewInit, Component, ElementRef, OnInit, ViewChild, ChangeDetector
 import * as menuCourseCuisineListJsonData from 'src/app/sampleResponse/cuisine-list.json';
 import { Subject } from 'rxjs';
 import { MenuDataService } from '../service/menu-data.service';
+import {
+  MenuCourseGroup,
+  MenuDirectorySection,
+  buildMenuDirectory,
+  filterMenuItemsList,
+  formatMenuLabel,
+  groupMenuItemsByCourse,
+  hasItemCustomizations,
+  isVegMenuItem,
+  populateDefaultExpandedCourses,
+  toggleSingleAccordionSection
+} from '../common/menu-view.utils';
 
 @Component({
   selector: 'app-dmenu',
@@ -10,10 +22,16 @@ import { MenuDataService } from '../service/menu-data.service';
 })
 export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
   filteredMenuItems: any[] = [];
+  groupedMenuSections: MenuCourseGroup[] = [];
+  menuDirectory: MenuDirectorySection[] = [];
   activeCuisine: string = 'all';
   activeCategory: string = 'all';
   activeVegFilter: 'all' | 'veg' | 'non-veg' = 'all';
+  mustTryOnly: boolean = false;
   isLoading: boolean = false;
+  isCategorySheetOpen: boolean = false;
+  categorySheetSearch: string = '';
+  expandedCourses = new Set<string>();
   showMenu: boolean = true;
   showCourse: boolean = true;
 
@@ -38,7 +56,6 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('menuContainer') menuContainer!: ElementRef;
 
   private destroy$ = new Subject<void>();
-  private scrollHintTimer: ReturnType<typeof setInterval> | null = null;
   private lastMenuFingerprint: string = '';
 
   constructor(
@@ -52,17 +69,11 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
     this.populateMenuList();
   }
 
-  ngAfterViewInit(): void {
-    this.triggerScrollHintNudge();
-  }
+  ngAfterViewInit(): void {}
 
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
-    if (this.scrollHintTimer) {
-      clearInterval(this.scrollHintTimer);
-      this.scrollHintTimer = null;
-    }
     document.body.style.overflow = '';
   }
 
@@ -116,12 +127,6 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
 
     this.menuCourseCuisineList = JSON.parse(JSON.stringify(this.rawCuisineList));
 
-    setTimeout(() => {
-      if (!this.destroy$.closed) {
-        this.triggerScrollHintNudge();
-      }
-    }, 20);
-
     this.menuList = menuData?.menu ?? menuData;
     if (!Array.isArray(this.menuList)) {
       this.menuList = [];
@@ -174,24 +179,38 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
       });
     }
 
+    // Build cuisine directory for quick mobile navigation sheet
+    this.menuDirectory = buildMenuDirectory(
+      this.menuCourseCuisineList.cuisines || [],
+      this.menuCourseList,
+      this.menuItemsList
+    );
+
     this.activeVegFilter = preserveSelection ? prevVeg : 'all';
-    if (
+    if (!preserveSelection) {
+      this.mustTryOnly = false;
+    }
+
+    if (preserveSelection && prevCuisine === 'all') {
+      this.selectCuisine('all');
+    } else if (
       preserveSelection &&
       prevCuisine !== 'all' &&
       this.menuCourseCuisineList.cuisines?.some((c: any) => c.cuisine.type === prevCuisine)
     ) {
       this.selectCuisine(prevCuisine);
-      if (prevCategory !== 'all' && this.filteredMenuCourseList.some((c: any) => c.type === prevCategory)) {
+      if (prevCategory === 'all') {
+        this.selectCategory('all');
+      } else if (this.filteredMenuCourseList.some((c: any) => c.type === prevCategory)) {
         this.selectCategory(prevCategory);
       }
-    } else if (this.menuCourseCuisineList.cuisines && this.menuCourseCuisineList.cuisines.length > 0) {
-      this.selectCuisine(this.menuCourseCuisineList.cuisines[0].cuisine.type);
     } else {
-      this.activeCuisine = 'all';
-      this.activeCategory = 'all';
-      this.filteredMenuCourseList = [];
-      this.applyFilters();
+      this.selectCuisine('all');
     }
+  }
+
+  private updateBodyScrollLock(): void {
+    document.body.style.overflow = this.showModal || this.isCategorySheetOpen ? 'hidden' : '';
   }
 
   // -----------------------------------------------------------------------------
@@ -207,6 +226,11 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
     this.applyFilters();
   }
 
+  toggleMustTry(): void {
+    this.mustTryOnly = !this.mustTryOnly;
+    this.applyFilters();
+  }
+
   onSearchChange(): void {
     this.applyFilters();
   }
@@ -214,6 +238,154 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
   clearSearch(): void {
     this.searchTerm = '';
     this.applyFilters();
+  }
+
+  clearAllFilters(): void {
+    this.searchTerm = '';
+    this.activeVegFilter = 'all';
+    this.mustTryOnly = false;
+    this.applyFilters();
+  }
+
+  showAllCategoriesAcrossMenu(): void {
+    this.searchTerm = '';
+    this.selectCuisine('all');
+  }
+
+  get isGroupedView(): boolean {
+    return (
+      this.isSearchEnabled ||
+      this.mustTryOnly ||
+      this.activeCuisine === 'all' ||
+      this.activeCategory === 'all'
+    );
+  }
+
+  get totalMenuItemsCount(): number {
+    return this.menuItemsList?.length || 0;
+  }
+
+  get activeSelectionLabel(): string {
+    if (this.isSearchEnabled) {
+      return 'Search Results';
+    }
+    if (this.activeCuisine === 'all') {
+      return 'All Categories';
+    }
+    if (this.activeCategory !== 'all' && this.filteredMenuCourseList.length > 1) {
+      return `${this.formatCategoryLabel(this.activeCuisine)} · ${this.formatCategoryLabel(this.activeCategory)}`;
+    }
+    return this.formatCategoryLabel(this.activeCuisine);
+  }
+
+  get filteredDirectorySections(): MenuDirectorySection[] {
+    const q = (this.categorySheetSearch || '').toLowerCase().trim();
+    if (!q) {
+      return this.menuDirectory;
+    }
+    return this.menuDirectory
+      .map((sec) => {
+        const cuisineMatches = sec.label.toLowerCase().includes(q) || sec.cuisineType.toLowerCase().includes(q);
+        if (cuisineMatches) {
+          return sec;
+        }
+        const matchedCats = sec.categories.filter(
+          (cat) => cat.label.toLowerCase().includes(q) || cat.courseType.toLowerCase().includes(q)
+        );
+        if (matchedCats.length === 0) {
+          return null;
+        }
+        return {
+          ...sec,
+          categories: matchedCats,
+          count: matchedCats.reduce((sum, c) => sum + c.count, 0)
+        };
+      })
+      .filter((sec): sec is MenuDirectorySection => sec !== null);
+  }
+
+  get areAllSectionsExpanded(): boolean {
+    if (this.groupedMenuSections.length === 0) return false;
+    return this.groupedMenuSections.every((g) => this.expandedCourses.has(g.courseType));
+  }
+
+  formatCategoryLabel(raw: string): string {
+    return formatMenuLabel(raw);
+  }
+
+  isVeg(item: any): boolean {
+    return isVegMenuItem(item);
+  }
+
+  hasCustomizations(item: any): boolean {
+    return hasItemCustomizations(item);
+  }
+
+  getCleanDesc(item: any): string {
+    const d = String(item?.desc || '').trim();
+    return d && d.toLowerCase() !== 'null' ? d : '';
+  }
+
+  getCourseCount(courseType: string): number {
+    return (this.menuItemsList || []).filter((item: any) => item?.cuisine === courseType).length;
+  }
+
+  getCuisineItemCount(cuisineEntry: any): number {
+    const allowed: string[] = cuisineEntry?.cuisine?.items || [];
+    return (this.menuItemsList || []).filter((item: any) => allowed.includes(item?.cuisine)).length;
+  }
+
+  isCourseExpanded(courseType: string): boolean {
+    return this.expandedCourses.has(courseType);
+  }
+
+  toggleCourseSection(courseType: string, sectionEl?: HTMLElement): void {
+    toggleSingleAccordionSection(this.expandedCourses, courseType, sectionEl);
+  }
+
+  expandAllSections(): void {
+    this.groupedMenuSections.forEach((g) => this.expandedCourses.add(g.courseType));
+  }
+
+  collapseAllSections(): void {
+    this.expandedCourses.clear();
+  }
+
+  openCategorySheet(): void {
+    this.categorySheetSearch = '';
+    this.isCategorySheetOpen = true;
+    this.updateBodyScrollLock();
+  }
+
+  closeCategorySheet(): void {
+    this.isCategorySheetOpen = false;
+    this.updateBodyScrollLock();
+  }
+
+  jumpToCategoryFromSheet(cuisineType: string, courseType: string = 'all'): void {
+    this.searchTerm = '';
+    if (cuisineType === 'all') {
+      this.selectCuisine('all');
+    } else {
+      this.selectCuisine(cuisineType);
+      if (courseType && courseType !== 'all') {
+        this.selectCategory(courseType);
+      } else if (this.filteredMenuCourseList.length > 1) {
+        this.selectCategory('all');
+      }
+    }
+    this.closeCategorySheet();
+    setTimeout(() => {
+      this.menuContainer?.nativeElement?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  }
+
+  trackByCourseType(_index: number, group: MenuCourseGroup): string {
+    return group.courseType;
+  }
+
+  trackByItemId(index: number, item: any): any {
+    return item?.id ?? `${item?.name}_${index}`;
   }
 
   selectCuisine(cuisine: string): void {
@@ -250,94 +422,28 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   applyFilters(): void {
-    let items = [...this.menuItemsList];
+    const res = filterMenuItemsList(this.menuItemsList, {
+      searchTerm: this.searchTerm,
+      activeCuisine: this.activeCuisine,
+      activeCategory: this.activeCategory,
+      cuisines: this.menuCourseCuisineList?.cuisines || [],
+      activeVegFilter: this.activeVegFilter,
+      mustTryOnly: this.mustTryOnly
+    });
 
-    if (!this.searchTerm.trim() || this.searchTerm.trim().length < 3) {
-      this.isSearchEnabled = false;
+    this.isSearchEnabled = res.isSearchEnabled;
+    this.filteredMenuItems = res.items;
+    this.groupedMenuSections = groupMenuItemsByCourse(
+      res.items,
+      this.menuCourseList,
+      this.menuCourseCuisineList?.cuisines || []
+    );
 
-      if (this.activeCuisine !== 'all') {
-        const cuisineItem = this.menuCourseCuisineList.cuisines.find(
-          (c: any) => c.cuisine.type === this.activeCuisine
-        );
-        if (cuisineItem) {
-          const allowedCourses = cuisineItem.cuisine.items;
-          if (this.activeCategory !== 'all') {
-            items = items.filter((item: any) => item.cuisine === this.activeCategory);
-          } else {
-            items = items.filter((item: any) => allowedCourses.includes(item.cuisine));
-          }
-        }
-      }
-    } else {
-      this.isSearchEnabled = true;
-      const query = this.searchTerm.toLowerCase().trim();
-      items = items.filter(
-        (item: any) =>
-          item.name?.toLowerCase().includes(query) ||
-          (item.desc && item.desc.toLowerCase().includes(query))
-      );
-    }
-
-    if (this.activeVegFilter === 'veg') {
-      items = items.filter((item: any) => {
-        const type = (item.type || '').toLowerCase();
-        return type === 'v' || type === 'veg';
-      });
-    } else if (this.activeVegFilter === 'non-veg') {
-      items = items.filter((item: any) => {
-        const type = (item.type || '').toLowerCase();
-        return type === 'nv' || type === 'nonveg' || type === 'non-veg';
-      });
-    }
-
-    this.filteredMenuItems = items;
-  }
-
-  // -----------------------------------------------------------------------------
-  // Dotted Peek Animation
-  // -----------------------------------------------------------------------------
-  triggerScrollHintNudge(): void {
-    if (this.scrollHintTimer) {
-      clearInterval(this.scrollHintTimer);
-      this.scrollHintTimer = null;
-    }
-    let attempts = 0;
-    this.scrollHintTimer = setInterval(() => {
-      attempts++;
-      const el = document.getElementById('cuisine-filters-v2');
-      if (el && el.scrollWidth > el.clientWidth) {
-        if (this.scrollHintTimer) {
-          clearInterval(this.scrollHintTimer);
-          this.scrollHintTimer = null;
-        }
-
-        const totalCycles = 2;
-        const cycleDuration = 900;
-        const totalDuration = totalCycles * cycleDuration;
-        const distance = 60;
-        const startTime = performance.now();
-
-        const animatePeek = (currentTime: number) => {
-          const elapsed = currentTime - startTime;
-
-          if (elapsed < totalDuration) {
-            const currentCycleProgress = (elapsed % cycleDuration) / cycleDuration;
-            const offset = Math.sin(currentCycleProgress * Math.PI) * distance;
-            el.scrollLeft = offset;
-            requestAnimationFrame(animatePeek);
-          } else {
-            el.scrollLeft = 0;
-          }
-        };
-
-        requestAnimationFrame(animatePeek);
-      } else if (attempts > 30) {
-        if (this.scrollHintTimer) {
-          clearInterval(this.scrollHintTimer);
-          this.scrollHintTimer = null;
-        }
-      }
-    }, 150);
+    populateDefaultExpandedCourses(
+      this.expandedCourses,
+      this.groupedMenuSections,
+      this.isSearchEnabled || this.mustTryOnly || this.activeCategory !== 'all'
+    );
   }
 
   // -----------------------------------------------------------------------------
@@ -346,7 +452,7 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
   openModal(item: any): void {
     this.showModal = true;
     this.selectedItem = { ...item };
-    document.body.style.overflow = 'hidden';
+    this.updateBodyScrollLock();
     this.openItem(item);
 
     this.originalId = this.selectedItem.id;
@@ -405,8 +511,8 @@ export class DmenuComponent implements OnInit, AfterViewInit, OnDestroy {
 
   closeModal(): void {
     this.showModal = false;
-    document.body.style.overflow = 'auto';
     this.selectedItem = undefined;
+    this.updateBodyScrollLock();
   }
 }
 

@@ -2,64 +2,38 @@
   "cuisines": [
     {
       "cuisine": {
-        "type": "ChefSPL",
-        "class": ".filter-ChefSPL",
-        "items": [
-          "ChefSPL"
-        ]
-      }
-    },
-    {
-      "cuisine": {
-        "type": "Combos",
-        "class": ".filter-Combos",
-        "items": [
-          "Combos"
-        ]
-      }
-    },
-    {
-      "cuisine": {
-        "type": "BreakFast",
-        "class": ".filter-BreakFast",
-        "items": [
-          "BreakFast"
-        ]
-      }
-    },
-    {
-      "cuisine": {
-        "type": "FreshJuice",
-        "class": ".filter-FreshJuice",
-        "items": [
-          "FreshJuice"
-        ]
-      }
-    },
-    {
-      "cuisine": {
-        "type": "Matcha",
-        "class": ".filter-Combos",
-        "items": [
-          "Matcha"
-        ]
-      }
-    },
-    {
-      "cuisine": {
         "type": "Barista",
         "class": ".filter-HotCoffees",
         "items": [
           "HotCoffees",
-          "Matcha",
           "ColdCoffees",
+          "Matcha",
           "Cookies",
           "GreenTea",
           "IceTea",
           "Shakes",
           "Mocktails",
           "Soda",
-          "Beverages"
+          "Beverages",
+          "FreshJuice"
+        ]
+      }
+    },
+    {
+      "cuisine": {
+        "type": "Continental",
+        "class": ".filter-Wings",
+        "items": [
+          "Wings",
+          "Salads",
+          "Fries",
+          "Breads",
+          "Sandwiches",
+          "Burgers",
+          "Pizzas",
+          "Pastas",
+          "Grills",
+          "RiceBowl"
         ]
       }
     },
@@ -70,7 +44,6 @@
         "items": [
           "Starters",
           "Fries"
-
         ]
       }
     },
@@ -85,25 +58,6 @@
     },
     {
       "cuisine": {
-        "type": "Continental",
-        "class": ".filter-Wings",
-        "items": [
-           "Wings",
-          "Salads",
-          "Fries",
-          "Breads",
-          "Sandwiches",
-          "Burgers",
-          "Pizzas",
-          "Pastas",
-          "Grills",
-          "RiceBowl"
-     
-        ]
-      }
-    },
-    {
-      "cuisine": {
         "type": "Indo-Chinese",
         "class": ".filter-Soups",
         "items": [
@@ -111,6 +65,33 @@
           "IndoChineseStarters",
           "Noodles",
           "Rices"
+        ]
+      }
+    },
+    {
+      "cuisine": {
+        "type": "BreakFast",
+        "class": ".filter-BreakFast",
+        "items": [
+          "BreakFast"
+        ]
+      }
+    },
+    {
+      "cuisine": {
+        "type": "ChefSPL",
+        "class": ".filter-ChefSPL",
+        "items": [
+          "ChefSPL"
+        ]
+      }
+    },
+    {
+      "cuisine": {
+        "type": "Combos",
+        "class": ".filter-Combos",
+        "items": [
+          "Combos"
         ]
       }
     },

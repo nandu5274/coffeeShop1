@@ -1,115 +1,277 @@
 <!-- ======= Menu Section (Digital Menu - View Only) ======= -->
-<section id="menu" #menuSection class="menu section-bg menu-page-v2">
-  <div class="bg-watermark-logo">
-    <img src="assets/img/invoice.png" alt="">
-  </div>
-  <div class="container" data-aos="fade-up">
+<section id="menu" #menuSection class="menu menu-page-v2">
 
-    <!-- Minimal Header (Without table info / CAP / loyalty) -->
-    <div *ngIf="showMenu" class="menu-header-v2">
-      <h1 class="menu-heading">Menu</h1>
-      <p class="breakfast-note">* Breakfast served 9:30 AM – 12:30 PM only</p>
-    </div>
+  <!-- Deep Espresso Top Banner -->
+  <div class="menu-hero-band">
+    <div class="container menu-hero-inner" data-aos="fade-up">
+      <div *ngIf="showMenu" class="menu-header-v2">
+        <span class="menu-brand-kicker">DIGITAL MENU</span>
 
-    <!-- Search Bar -->
-    <div class="search-bar-v2">
-      <svg class="search-icon-v2" xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-        <circle cx="11" cy="11" r="8"></circle>
-        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-      </svg>
-      <input
-        type="text"
-        [(ngModel)]="searchTerm"
-        class="search-input-v2"
-        placeholder="Search dishes..."
-        (ngModelChange)="onSearchChange()"
-      />
-      <button class="search-clear-v2" *ngIf="searchTerm" (click)="clearSearch()">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-          <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zM5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293 5.354 4.646z"/>
-        </svg>
-      </button>
-    </div>
-
-    <!-- Cuisine Filter Tabs -->
-    <div *ngIf="showCourse" class="cuisine-tabs-wrapper" [ngClass]="{'hidden': isSearchEnabled}">
-      <ul id="cuisine-filters-v2" class="cuisine-tabs-v2">
-        <li *ngFor="let menuCourse of menuCourseCuisineList.cuisines"
-            [ngClass]="{'active': activeCuisine === menuCourse.cuisine.type}"
-            (click)="selectCuisine(menuCourse.cuisine.type)">
-          {{menuCourse.cuisine.type}}
-        </li>
-      </ul>
-    </div>
-
-    <!-- Sub-Category Tabs (only show if multiple exist) -->
-    <div *ngIf="showCourse && filteredMenuCourseList.length > 1" class="subcategory-tabs-wrapper" [ngClass]="{'hidden': isSearchEnabled}">
-      <ul id="sub-filters-v2" class="subcategory-tabs-v2">
-        <li *ngFor="let menuCourse of filteredMenuCourseList"
-            [ngClass]="{'active': activeCategory === menuCourse.type}"
-            (click)="selectCategory(menuCourse.type)">
-          {{menuCourse.type}}
-          <span class="sub-emoji" *ngIf="menuCourse.emj">{{menuCourse.emj}}</span>
-        </li>
-      </ul>
-    </div>
-
-    <!-- Veg Toggle + Divider Row -->
-    <div class="filter-divider-row">
-      <div class="divider-line"></div>
-      <div class="veg-toggle-v2" (click)="toggleVegOnly()">
-        <span class="veg-label-v2">Veg</span>
-        <div class="toggle-track-v2" [class.on]="activeVegFilter === 'veg'">
-          <span class="toggle-thumb-v2"></span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Loading Symbol -->
-    <div *ngIf="isLoading" class="menu-loader-container">
-      <div class="menu-loader-spinner"></div>
-      <p class="menu-loader-text">Curating Menu...</p>
-    </div>
-
-    <!-- Menu Items Grid -->
-    <div *ngIf="showMenu && !isLoading" class="menu-grid-v2" data-aos="fade-up" data-aos-delay="100" #menuContainer>
-      <div *ngFor="let menuItem of filteredMenuItems; let i = index" class="menu-item-v2" [style.animation-delay]="(i * 50) + 'ms'" (click)="openModal(menuItem)">
-        <div class="item-left-side">
-          <span class="veg-badge-v2" [ngClass]="(menuItem.type || '').toLowerCase() === 'veg' || (menuItem.type || '').toLowerCase() === 'v' ? 'is-veg' : 'is-nonveg'">
-            <span class="badge-dot-v2"></span>
+        <div class="menu-title-row">
+          <h1 class="menu-heading">Our Menu</h1>
+          <span class="menu-count-chip" *ngIf="!isLoading && totalMenuItemsCount > 0">
+            {{ totalMenuItemsCount }} items
           </span>
-          <h3 class="item-name-v2">
-            {{menuItem.name}}
-            <span class="must-try-text-badge" *ngIf="menuItem.mustTry">Must Try</span>
-          </h3>
         </div>
-        <div class="item-divider-dots"></div>
-        <div class="item-price-v2">
-          <span *ngIf="menuItem.isReward; else noReward">&#8377;{{menuItem.Reward}}</span>
-          <ng-template #noReward>
-            <span>&#8377;{{menuItem.cost}}</span>
-          </ng-template>
-        </div>
+
+        <p class="breakfast-note">Breakfast served 9:30 AM – 12:30 PM</p>
       </div>
 
-      <!-- Fallback when no items matched -->
-      <div class="no-results-v2" *ngIf="filteredMenuItems.length === 0">
-        No dishes match your selected filters.
+      <!-- Crisp Floating Search Bar -->
+      <div *ngIf="showMenu" class="search-bar-v2 hero-search-bar">
+        <svg class="search-icon-v2" xmlns="http://www.w3.org/2000/svg" width="17" height="17" fill="none"
+          viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input type="text" [(ngModel)]="searchTerm" class="search-input-v2"
+          placeholder="Search coffee, burgers, starters..." (ngModelChange)="onSearchChange()" />
+        <button type="button" class="search-clear-v2" *ngIf="searchTerm" (click)="clearSearch()"
+          aria-label="Clear search">
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" fill="currentColor" viewBox="0 0 16 16">
+            <path
+              d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zM5.354 4.646a.5.5 0 1 0-.708.708L7.293 8l-2.647 2.646a.5.5 0 0 0 .708.708L8 8.707l2.646 2.647a.5.5 0 0 0 .708-.708L8.707 8l2.647-2.646a.5.5 0 0 0-.708-.708L8 7.293 5.354 4.646z" />
+          </svg>
+        </button>
       </div>
     </div>
-
   </div>
+
+  <!-- Sunlit Oat-Cream Canvas Sheet -->
+  <div class="menu-canvas-sheet">
+    <div class="container menu-sheet-inner">
+
+      <!-- Sticky Compact Quick-Filter Bar -->
+      <div *ngIf="showMenu" class="menu-controls-dock">
+        <div class="quick-filter-strip">
+          <button type="button" class="qfilter-pill" [class.active]="activeVegFilter === 'all'"
+            (click)="setVegFilter('all')">
+            All
+          </button>
+          <button type="button" class="qfilter-pill qfilter-veg" [class.active]="activeVegFilter === 'veg'"
+            (click)="setVegFilter(activeVegFilter === 'veg' ? 'all' : 'veg')">
+            <span class="diet-dot veg"></span> Veg
+          </button>
+          <button type="button" class="qfilter-pill qfilter-nonveg" [class.active]="activeVegFilter === 'non-veg'"
+            (click)="setVegFilter(activeVegFilter === 'non-veg' ? 'all' : 'non-veg')">
+            <span class="diet-dot nonveg"></span> Non-Veg
+          </button>
+          <button type="button" class="qfilter-pill qfilter-star" [class.active]="mustTryOnly"
+            (click)="toggleMustTry()">
+            <i class="bi bi-star-fill"></i> Must Try
+          </button>
+          <button *ngIf="activeCuisine !== 'all' && !isSearchEnabled" type="button" class="qfilter-pill active"
+            (click)="showAllCategoriesAcrossMenu()">
+            {{ activeSelectionLabel }} <i class="bi bi-x"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Loading Symbol -->
+      <div *ngIf="isLoading" class="menu-loader-container">
+        <div class="menu-loader-spinner"></div>
+        <p class="menu-loader-text">Brewing Menu...</p>
+      </div>
+
+      <!-- Menu Items Container -->
+      <div *ngIf="showMenu && !isLoading" class="menu-list-shell" #menuContainer>
+        <ng-container *ngIf="filteredMenuItems.length > 0; else emptyDmenuState">
+
+          <!-- Grouped / Accordion View -->
+          <ng-container *ngIf="isGroupedView; else focusedDmenuView">
+            <div class="grouped-toolbar">
+              <span class="grouped-summary">
+                {{ groupedMenuSections.length }} {{ groupedMenuSections.length === 1 ? 'section' : 'sections' }} · {{
+                filteredMenuItems.length }} dishes
+              </span>
+              <button *ngIf="groupedMenuSections.length > 1" type="button" class="btn-expand-toggle"
+                (click)="areAllSectionsExpanded ? collapseAllSections() : expandAllSections()">
+                {{ areAllSectionsExpanded ? 'Collapse all' : 'Expand all' }}
+              </button>
+            </div>
+
+            <div class="menu-accordion-list">
+              <div *ngFor="let group of groupedMenuSections; trackBy: trackByCourseType" #groupCard
+                class="menu-group-card">
+                <button type="button" class="menu-group-header" [class.open]="isCourseExpanded(group.courseType)"
+                  [attr.aria-expanded]="isCourseExpanded(group.courseType)"
+                  (click)="toggleCourseSection(group.courseType, groupCard)">
+                  <span class="group-header-left">
+                    <span class="group-emoji" *ngIf="group.emj">{{ group.emj }}</span>
+                    <span class="group-title">{{ group.label }}</span>
+                    <span class="group-count">{{ group.items.length }}</span>
+                  </span>
+                  <i class="bi bi-chevron-down group-chevron" [class.open]="isCourseExpanded(group.courseType)"></i>
+                </button>
+
+                <div class="menu-group-items menu-grid-v2" *ngIf="isCourseExpanded(group.courseType)">
+                  <div *ngFor="let menuItem of group.items; trackBy: trackByItemId" class="menu-item-v2"
+                    (click)="openModal(menuItem)">
+                    <div class="item-left-side">
+                      <span class="veg-badge-v2" [ngClass]="isVeg(menuItem) ? 'is-veg' : 'is-nonveg'">
+                        <span class="badge-dot-v2"></span>
+                      </span>
+                      <div class="item-text-stack">
+                        <h3 class="item-name-v2">
+                          {{menuItem.name}}
+                          <span class="must-try-text-badge" *ngIf="menuItem.mustTry">★ Must Try</span>
+                        </h3>
+                        <div class="item-meta-line" *ngIf="hasCustomizations(menuItem) || getCleanDesc(menuItem)">
+                          <span class="item-custom-tag" *ngIf="hasCustomizations(menuItem)">Options available</span>
+                          <span class="item-desc-snippet" *ngIf="getCleanDesc(menuItem)">{{ getCleanDesc(menuItem)
+                            }}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="item-right-side">
+                      <div class="item-price-v2">
+                        <span *ngIf="menuItem.isReward; else noRewardDmenuGrp">&#8377;{{menuItem.Reward}}</span>
+                        <ng-template #noRewardDmenuGrp>
+                          <span>&#8377;{{menuItem.cost}}</span>
+                        </ng-template>
+                      </div>
+                      <i class="bi bi-chevron-right item-chevron-cue" *ngIf="hasCustomizations(menuItem)"
+                        aria-hidden="true"></i>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </ng-container>
+
+          <!-- Focused Single Category View -->
+          <ng-template #focusedDmenuView>
+            <div class="focused-category-header">
+              <span class="focused-cat-name">{{ formatCategoryLabel(activeCategory) }}</span>
+              <span class="focused-cat-count">{{ filteredMenuItems.length }} dishes</span>
+            </div>
+
+            <div class="menu-grid-v2">
+              <div *ngFor="let menuItem of filteredMenuItems; trackBy: trackByItemId" class="menu-item-v2"
+                (click)="openModal(menuItem)">
+                <div class="item-left-side">
+                  <span class="veg-badge-v2" [ngClass]="isVeg(menuItem) ? 'is-veg' : 'is-nonveg'">
+                    <span class="badge-dot-v2"></span>
+                  </span>
+                  <div class="item-text-stack">
+                    <h3 class="item-name-v2">
+                      {{menuItem.name}}
+                      <span class="must-try-text-badge" *ngIf="menuItem.mustTry">★ Must Try</span>
+                    </h3>
+                    <div class="item-meta-line" *ngIf="hasCustomizations(menuItem) || getCleanDesc(menuItem)">
+                      <span class="item-custom-tag" *ngIf="hasCustomizations(menuItem)">Options available</span>
+                      <span class="item-desc-snippet" *ngIf="getCleanDesc(menuItem)">{{ getCleanDesc(menuItem) }}</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="item-right-side">
+                  <div class="item-price-v2">
+                    <span *ngIf="menuItem.isReward; else noReward">&#8377;{{menuItem.Reward}}</span>
+                    <ng-template #noReward>
+                      <span>&#8377;{{menuItem.cost}}</span>
+                    </ng-template>
+                  </div>
+                  <i class="bi bi-chevron-right item-chevron-cue" *ngIf="hasCustomizations(menuItem)"
+                    aria-hidden="true"></i>
+                </div>
+              </div>
+            </div>
+          </ng-template>
+
+        </ng-container>
+
+        <!-- Fallback when no items matched -->
+        <ng-template #emptyDmenuState>
+          <div class="no-results-v2">
+            <i class="bi bi-search empty-menu-icon"></i>
+            <p>No dishes match your selected filters.</p>
+            <div class="empty-menu-actions">
+              <button type="button" class="empty-action-btn" *ngIf="activeCuisine !== 'all' && !isSearchEnabled"
+                (click)="showAllCategoriesAcrossMenu()">
+                Browse all sections
+              </button>
+              <button type="button" class="empty-action-btn secondary" (click)="clearAllFilters()">
+                Reset filters
+              </button>
+            </div>
+          </div>
+        </ng-template>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Floating Quick-Jump Categories Button -->
+  <button *ngIf="showMenu && !isLoading && menuDirectory.length > 0 && !showModal && !isCategorySheetOpen" type="button"
+    class="floating-menu-nav-btn" (click)="openCategorySheet()">
+    <i class="bi bi-grid-fill"></i>
+    <span>Menu</span>
+    <span class="nav-pill-divider">·</span>
+    <span class="nav-pill-current">{{ activeSelectionLabel }}</span>
+  </button>
 </section><!-- End Menu Section -->
+
+<!-- ======= Quick Category Jump Sheet ======= -->
+<div *ngIf="isCategorySheetOpen" class="cat-sheet-overlay" (click)="closeCategorySheet()">
+  <div class="cat-sheet-card" (click)="$event.stopPropagation()">
+    <div class="cat-sheet-handle" aria-hidden="true"></div>
+    <div class="cat-sheet-header">
+      <div>
+        <h3>Browse Menu</h3>
+        <span class="cat-sheet-sub">{{ totalMenuItemsCount }} dishes in {{ menuDirectory.length }} groups</span>
+      </div>
+      <button type="button" class="modal-close-v2" (click)="closeCategorySheet()"
+        aria-label="Close categories">&times;</button>
+    </div>
+
+    <div class="cat-sheet-search-box">
+      <i class="bi bi-search"></i>
+      <input type="text" [(ngModel)]="categorySheetSearch" placeholder="Jump to coffee, pizza, snacks..."
+        aria-label="Filter menu sections" />
+      <button type="button" *ngIf="categorySheetSearch" (click)="categorySheetSearch = ''"
+        aria-label="Clear section filter">&times;</button>
+    </div>
+
+    <div class="cat-sheet-scroll">
+      <button type="button" class="cat-sheet-all-btn" [class.active]="activeCuisine === 'all' && !isSearchEnabled"
+        (click)="jumpToCategoryFromSheet('all')">
+        <span><i class="bi bi-collection me-2"></i>All Menu Sections</span>
+        <span class="cat-count-pill">{{ totalMenuItemsCount }}</span>
+      </button>
+
+      <div *ngFor="let sec of filteredDirectorySections" class="cat-sheet-group">
+        <div class="cat-sheet-group-title" (click)="jumpToCategoryFromSheet(sec.cuisineType)">
+          <span>{{ sec.label }}</span>
+          <span class="cat-group-meta">{{ sec.count }} items</span>
+        </div>
+        <div class="cat-sheet-chips">
+          <button type="button" *ngFor="let cat of sec.categories" class="cat-sheet-chip"
+            [class.active]="!isSearchEnabled && activeCuisine === cat.cuisineType && activeCategory === cat.courseType"
+            (click)="jumpToCategoryFromSheet(cat.cuisineType, cat.courseType)">
+            <span *ngIf="cat.emj" class="cat-chip-emj">{{ cat.emj }}</span>
+            <span>{{ cat.label }}</span>
+            <span class="cat-chip-count">{{ cat.count }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div *ngIf="filteredDirectorySections.length === 0" class="cat-sheet-empty">
+        No menu section matches "{{ categorySheetSearch }}"
+      </div>
+    </div>
+  </div>
+</div>
 
 
 <!-- ======= Detail Modal (View Only - No Add to Bowl) ======= -->
-<div *ngIf="showModal && selectedItem" class="modal-overlay-v2" (click)="closeModal()">
+<div *ngIf="showModal && selectedItem" class="modal-overlay-v2 modal-bottom-sheet-mobile" (click)="closeModal()">
   <div class="modal-card-v2" (click)="$event.stopPropagation()">
 
     <!-- Header -->
     <div class="modal-top-v2">
       <div class="modal-badges-v2">
-        <span class="veg-badge-v2" [ngClass]="(selectedItem.type || '').toLowerCase() === 'veg' || (selectedItem.type || '').toLowerCase() === 'v' ? 'is-veg' : 'is-nonveg'">
+        <span class="veg-badge-v2"
+          [ngClass]="(selectedItem.type || '').toLowerCase() === 'veg' || (selectedItem.type || '').toLowerCase() === 'v' ? 'is-veg' : 'is-nonveg'">
           <span class="badge-dot-v2"></span>
         </span>
         <span class="must-try-text-badge" *ngIf="selectedItem.mustTry">Must Try</span>
@@ -137,7 +299,8 @@
       <div *ngFor="let sizeOpt of selectedItem.sizes" class="size-row-v2" (click)="selectSize(sizeOpt)">
         <span class="size-name-v2">{{sizeOpt.size}}</span>
         <span class="size-cost-v2">&#8377;{{sizeOpt.cost}}</span>
-        <input type="radio" name="menuSize" [value]="sizeOpt" [(ngModel)]="selectedSize" (click)="$event.stopPropagation()">
+        <input type="radio" name="menuSize" [value]="sizeOpt" [(ngModel)]="selectedSize"
+          (click)="$event.stopPropagation()">
       </div>
     </div>
 
@@ -156,4 +319,3 @@
 
   </div>
 </div>
-

@@ -25,11 +25,11 @@
 /* Floating Bell Button - Liquid Glass Theme */
 .floating-bell {
   z-index: 100;
-  height: 60px;
-  width: 60px;
+  height: 48px;
+  width: 48px;
   position: fixed;
-  bottom: 40px;
-  right: 16px;
+  bottom: 34px;
+  right: 14px;
   
   /* Liquid glass background */
   background: linear-gradient(135deg, rgba(205, 164, 94, 0.25) 0%, rgba(205, 164, 94, 0.05) 100%);
@@ -57,7 +57,7 @@
   animation: liquid-float 3s ease-in-out infinite, bell-pulse 2s infinite alternate;
 
   i {
-    font-size: 26px;
+    font-size: 20px;
     filter: drop-shadow(0 0 5px rgba(205, 164, 94, 0.5));
     transition: transform 0.3s ease;
   }
@@ -124,8 +124,8 @@
 /* Popup Content - Liquid Glass Theme */
 .notification-popup {
   position: fixed;
-  bottom: 115px; /* Positioned above the floating bell button */
-  right: 16px;
+  bottom: 98px; /* Positioned above the floating bell button */
+  right: 14px;
   width: 320px;
   z-index: 100000;
   
@@ -319,12 +319,12 @@
 
 .call-waiter-box {
   width: max-content;
-  font-size: 10px;
+  font-size: 8.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 0.7px;
   position: absolute;
-  bottom: -24px;
+  bottom: -19px;
   left: 50%;
   transform: translateX(-50%);
   
@@ -333,7 +333,7 @@
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
   color: #cda45e;
-  padding: 4px 8px;
+  padding: 3px 7px;
   border-radius: 20px;
   border: 1px solid rgba(205, 164, 94, 0.3);
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
