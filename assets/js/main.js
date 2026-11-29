@@ -44,7 +44,18 @@
    * Easy on scroll event listener 
    */
   const onscroll = (el, listener) => {
-    el.addEventListener('scroll', listener)
+    el.addEventListener('scroll', listener, { passive: true })
+  }
+
+  /**
+   * Run callback after window load, or immediately if already loaded
+   */
+  const runAfterLoad = (fn) => {
+    if (document.readyState === 'complete') {
+      fn()
+    } else {
+      window.addEventListener('load', fn, { once: true })
+    }
   }
 
   /**
@@ -64,7 +75,7 @@
       }
     })
   }
-  window.addEventListener('load', navbarlinksActive)
+  runAfterLoad(navbarlinksActive)
   onscroll(document, navbarlinksActive)
 
   /**
@@ -102,7 +113,7 @@
         }
       }
     }
-    window.addEventListener('load', headerScrolled)
+    runAfterLoad(headerScrolled)
     onscroll(document, headerScrolled)
   }
 
@@ -118,7 +129,7 @@
         backtotop.classList.remove('active')
       }
     }
-    window.addEventListener('load', toggleBacktotop)
+    runAfterLoad(toggleBacktotop)
     onscroll(document, toggleBacktotop)
   }
 
@@ -170,7 +181,7 @@
   /**
    * Scroll with ofset on page load with hash links in the url
    */
-  window.addEventListener('load', () => {
+  runAfterLoad(() => {
     if (window.location.hash) {
       if (select(window.location.hash)) {
         scrollto(window.location.hash)
@@ -183,7 +194,7 @@
    */
   let preloader = select('#preloader');
   if (preloader) {
-    window.addEventListener('load', () => {
+    runAfterLoad(() => {
       preloader.remove()
     });
   }
@@ -191,9 +202,9 @@
   /**
    * Menu isotope and filter
    */
-  window.addEventListener('load', () => {
+  runAfterLoad(() => {
     let menuContainer = select('.menu-container');
-    if (menuContainer) {
+    if (menuContainer && typeof Isotope !== 'undefined') {
       let menuIsotope = new Isotope(menuContainer, {
         itemSelector: '.menu-item',
         layoutMode: 'fitRows'
@@ -212,7 +223,9 @@
           filter: this.getAttribute('data-filter')
         });
         menuIsotope.on('arrangeComplete', function() {
-          AOS.refresh()
+          if (typeof AOS !== 'undefined') {
+            AOS.refresh()
+          }
         });
       }, true);
     }
@@ -222,74 +235,84 @@
   /**
    * Initiate glightbox 
    */
-  const glightbox = GLightbox({
-    selector: '.glightbox'
-  });
+  if (typeof GLightbox !== 'undefined') {
+    GLightbox({
+      selector: '.glightbox'
+    });
+  }
 
   /**
    * Events slider
    */
-  new Swiper('.events-slider', {
-    speed: 600,
-    loop: true,
-    autoplay: {
-      delay: 5000,
-      disableOnInteraction: false
-    },
-    slidesPerView: 'auto',
-    pagination: {
-      el: '.swiper-pagination',
-      type: 'bullets',
-      clickable: true
-    }
-  });
+  if (typeof Swiper !== 'undefined' && select('.events-slider')) {
+    new Swiper('.events-slider', {
+      speed: 600,
+      loop: true,
+      autoplay: {
+        delay: 5000,
+        disableOnInteraction: false
+      },
+      slidesPerView: 'auto',
+      pagination: {
+        el: '.swiper-pagination',
+        type: 'bullets',
+        clickable: true
+      }
+    });
+  }
 
   /**
    * Testimonials slider
    */
-  new Swiper('.testimonials-slider', {
-    speed: 600,
-    loop: true,
-    autoplay: {
-      delay: 5000,
-      disableOnInteraction: false
-    },
-    slidesPerView: 'auto',
-    pagination: {
-      el: '.swiper-pagination',
-      type: 'bullets',
-      clickable: true
-    },
-    breakpoints: {
-      320: {
-        slidesPerView: 1,
-        spaceBetween: 20
+  if (typeof Swiper !== 'undefined' && select('.testimonials-slider')) {
+    new Swiper('.testimonials-slider', {
+      speed: 600,
+      loop: true,
+      autoplay: {
+        delay: 5000,
+        disableOnInteraction: false
       },
+      slidesPerView: 'auto',
+      pagination: {
+        el: '.swiper-pagination',
+        type: 'bullets',
+        clickable: true
+      },
+      breakpoints: {
+        320: {
+          slidesPerView: 1,
+          spaceBetween: 20
+        },
 
-      1200: {
-        slidesPerView: 3,
-        spaceBetween: 20
+        1200: {
+          slidesPerView: 3,
+          spaceBetween: 20
+        }
       }
-    }
-  });
+    });
+  }
 
   /**
    * Initiate gallery lightbox 
    */
-  const galleryLightbox = GLightbox({
-    selector: '.gallery-lightbox'
-  });
+  if (typeof GLightbox !== 'undefined') {
+    GLightbox({
+      selector: '.gallery-lightbox'
+    });
+  }
 
   /**
    * Animation on scroll
    */
-  window.addEventListener('load', () => {
-    AOS.init({
-      duration: 1000,
-      easing: 'ease-in-out',
-      once: true,
-      mirror: false
-    })
+  runAfterLoad(() => {
+    if (typeof AOS !== 'undefined') {
+      AOS.init({
+        duration: 1000,
+        easing: 'ease-in-out',
+        once: true,
+        mirror: false
+      })
+    }
   });
 
 })()
