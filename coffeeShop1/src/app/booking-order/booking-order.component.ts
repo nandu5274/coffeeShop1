@@ -19,6 +19,7 @@ export class BookingOrderComponent {
 
   closeModal() {
     document.body.style.overflow = 'auto';
+    document.body.classList.remove('right-modal-open');
     this.bookingshowModal = false;
    // this.sharedService.navigateToMenu('hero');
    window.location.reload();
@@ -64,8 +65,11 @@ export class BookingOrderComponent {
     {
       this.bookingshowModal = true;
       this.showloader = false;
-      this.orderNumber = this.response.data.data.insert_kubera_order_one.id;
-      console.log('response - id', this.response.data.data.insert_kubera_order_one.id);
+      this.orderNumber =
+        this.response?.data?.data?.insert_kubera_order_one?.id ??
+        (this.response as any)?.id ??
+        '';
+      console.log('response - id', this.orderNumber);
     }
    
   }

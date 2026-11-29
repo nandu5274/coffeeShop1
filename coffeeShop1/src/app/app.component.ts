@@ -91,6 +91,7 @@ export class AppComponent implements OnInit, OnDestroy {
     const prefixes = [
       '/dmenu',
       '/d-menu',
+      '/games',
       '/ar',
       '/health',
       '/status',
@@ -135,7 +136,9 @@ export class AppComponent implements OnInit, OnDestroy {
     if (!this.isNonTablePublicOrStaffPath(path) && path !== '/' && path !== '') {
       this.closeModal();
     }
+    const isGamesRoute = path === '/games' || path.startsWith('/games/');
     document.body.classList.toggle('staff-shell', this.hideMarketingShell);
+    document.body.classList.toggle('games-fullscreen', isGamesRoute);
   }
 
   getLatestVersion() {

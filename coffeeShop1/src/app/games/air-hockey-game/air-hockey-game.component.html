@@ -1,0 +1,35 @@
+<app-two-player-shell
+  gameId="air-hockey"
+  title="Neon Air Hockey"
+  icon="🏒"
+  subtitle="Slide your paddle on your half to smash goals!"
+  controlsHint="Multi-touch: Red drags Top · Blue drags Bottom (or Bot / Online)"
+  [redScore]="redScore"
+  [blueScore]="blueScore"
+  [targetScore]="targetScore"
+  [aiEnabled]="aiEnabled"
+  [started]="started"
+  [winner]="winner"
+  [winReason]="winner ? 'First to ' + targetScore + ' neon goals!' : ''"
+  (aiModeChange)="onAiModeChange($event)"
+  (onlineStateChange)="onOnlineStateChange($event)"
+  (startMatch)="startMatch()"
+  (rematch)="rematch()"
+  (nextChallenge)="onNextChallenge()"
+>
+  <div #stageHost class="hockey-stage">
+    <canvas
+      #hockeyCanvas
+      class="hockey-canvas"
+      (pointerdown)="onPointerDown($event)"
+      (pointermove)="onPointerMove($event)"
+      (pointerup)="onPointerUp($event)"
+      (pointercancel)="onPointerUp($event)"
+      (lostpointercapture)="onPointerUp($event)"
+    ></canvas>
+
+    <div class="goal-flash" *ngIf="goalBannerText">
+      <span>{{ goalBannerText }}</span>
+    </div>
+  </div>
+</app-two-player-shell>

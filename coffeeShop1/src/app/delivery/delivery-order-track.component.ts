@@ -110,4 +110,14 @@ export class DeliveryOrderTrackComponent implements OnInit, OnDestroy {
   back(): void {
     this.router.navigate(['/delivery/orders']);
   }
+
+  goGames(): void {
+    this.router.navigate(['/games'], {
+      queryParams: {
+        order: this.order?.table_no || this.order?.order_ref_id || '',
+        from: 'delivery',
+        trackId: this.order?.id || ''
+      }
+    });
+  }
 }

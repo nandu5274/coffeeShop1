@@ -255,6 +255,15 @@ export class AdminComponent implements OnInit, OnDestroy {
       badgeClass: 'badge-purple'
     },
     {
+      title: 'Mini-Games Lounge',
+      path: '/games',
+      category: 'store',
+      icon: 'bi-controller',
+      description: 'Mobile-first GTA Street Brawl, Women\'s Glam Makeup Studio & Car Obstacle Dodger waiting games.',
+      badge: 'Games',
+      badgeClass: 'badge-warning'
+    },
+    {
       title: 'Online Delivery Storefront',
       path: '/delivery',
       category: 'store',

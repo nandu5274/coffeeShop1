@@ -1,0 +1,77 @@
+<app-two-player-shell
+  gameId="snakes"
+  title="Neon Snakes"
+  icon="🐍"
+  subtitle="Eat golden orbs to grow & cut off your opponent!"
+  controlsHint="Tap LEFT / RIGHT buttons on your end to steer · First to 3 wins!"
+  [redScore]="redScore"
+  [blueScore]="blueScore"
+  [targetScore]="targetScore"
+  [aiEnabled]="aiEnabled"
+  [started]="started"
+  [winner]="winner"
+  [winReason]="winner ? 'Apex Neon Serpent!' : ''"
+  (aiModeChange)="onAiModeChange($event)"
+  (onlineStateChange)="onOnlineStateChange($event)"
+  (startMatch)="startMatch()"
+  (rematch)="rematch()"
+  (nextChallenge)="onNextChallenge()"
+>
+  <div class="snakes-layout">
+    <!-- RED STEER DECK (hidden online; controlled by Guest's own upright bottom deck) -->
+    <div
+      *ngIf="!onlineEnabled"
+      class="steer-deck red-deck"
+      [class.flipped]="!aiEnabled"
+      [class.bot-dim]="aiEnabled"
+    >
+      <button
+        type="button"
+        class="steer-btn red-btn"
+        [disabled]="aiEnabled"
+        (pointerdown)="turnRelative('red', 'left')"
+      >
+        ↺ LEFT
+      </button>
+      <span class="deck-hint">{{ aiEnabled ? 'RED BOT' : 'STEER' }}</span>
+      <button
+        type="button"
+        class="steer-btn red-btn"
+        [disabled]="aiEnabled"
+        (pointerdown)="turnRelative('red', 'right')"
+      >
+        RIGHT ↻
+      </button>
+    </div>
+
+    <!-- CANVAS GRID -->
+    <div #stageHost class="snakes-stage">
+      <canvas #snakesCanvas class="snakes-canvas"></canvas>
+      <div class="round-pill" *ngIf="roundBanner">{{ roundBanner }}</div>
+    </div>
+
+    <!-- LOCAL STEER DECK (bottom) -->
+    <div
+      class="steer-deck"
+      [ngClass]="localBottomSide === 'red' ? 'red-deck blue-deck' : 'blue-deck'"
+    >
+      <button
+        type="button"
+        class="steer-btn"
+        [ngClass]="localBottomSide === 'red' ? 'red-btn' : 'blue-btn'"
+        (pointerdown)="turnRelative(localBottomSide, 'left')"
+      >
+        ↺ LEFT
+      </button>
+      <span class="deck-hint">STEER</span>
+      <button
+        type="button"
+        class="steer-btn"
+        [ngClass]="localBottomSide === 'red' ? 'red-btn' : 'blue-btn'"
+        (pointerdown)="turnRelative(localBottomSide, 'right')"
+      >
+        RIGHT ↻
+      </button>
+    </div>
+  </div>
+</app-two-player-shell>

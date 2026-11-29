@@ -1,0 +1,268 @@
+<div class="duel-shell">
+  <!-- TOP HUD (Flipped 180deg only for same-device 2-Player tabletop) -->
+  <header
+    class="player-bar"
+    [ngClass]="topSide === 'red' ? 'red-bar' : 'blue-bar'"
+    [class.flipped]="shouldFlipTopHud"
+    [class.turn-active]="activeTurn === topSide"
+  >
+    <div class="player-badge">
+      <span class="dot" [ngClass]="topSide === 'red' ? 'red-dot' : 'blue-dot'"></span>
+      <span class="pname">{{ topHudLabel }}</span>
+    </div>
+
+    <div class="score-pips" *ngIf="targetScore > 1" aria-hidden="true">
+      <span
+        *ngFor="let i of pipsArray"
+        class="pip"
+        [ngClass]="topSide === 'red' ? 'red-pip' : 'blue-pip'"
+        [class.filled]="i < topScore"
+      ></span>
+    </div>
+
+    <div class="score-num" [ngClass]="topSide === 'red' ? 'red-num' : 'blue-num'">
+      {{ topScore }}
+    </div>
+  </header>
+
+  <!-- CENTER INTERACTIVE ARENA -->
+  <div class="duel-stage">
+    <ng-content></ng-content>
+
+    <!-- Disconnected Mid-Match Online Banner -->
+    <div
+      class="duel-overlay"
+      *ngIf="onlineEnabled && started && !winner && (online.status === 'disconnected' || online.status === 'error')"
+    >
+      <div class="overlay-card start-card">
+        <div class="duel-card-badge">ONLINE MATCH ENDED</div>
+        <div class="duel-icon-badge" aria-hidden="true">📡</div>
+        <h2>Opponent Disconnected</h2>
+        <p class="duel-controls">{{ online.statusText || 'Your opponent left the online room.' }}</p>
+        <div class="win-actions">
+          <button type="button" class="start-duel-btn" (click)="findWorldMatch()">
+            Find New Online Player
+          </button>
+          <button type="button" class="next-game-btn" (click)="selectOpponent('local2p')">
+            Switch to 2P / Bot
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pre-Match Mode & Online Room Overlay -->
+    <div class="duel-overlay" *ngIf="!started && !winner">
+      <div class="overlay-card start-card">
+        <div class="duel-card-badge">RED VS BLUE · FIRST TO {{ targetScore }}</div>
+        <div class="duel-icon-badge" aria-hidden="true">{{ icon }}</div>
+        <h2>{{ title }}</h2>
+        <p class="duel-sub">{{ subtitle }}</p>
+        <p class="duel-controls" *ngIf="!onlineEnabled">{{ controlsHint }}</p>
+
+        <div class="mode-3switch" *ngIf="showAiToggle">
+          <button
+            type="button"
+            class="ai-btn"
+            [class.active]="opponentKind === 'local2p'"
+            (click)="selectOpponent('local2p')"
+          >
+            👥 2P Same Phone
+          </button>
+          <button
+            type="button"
+            class="ai-btn"
+            [class.active]="opponentKind === 'bot'"
+            (click)="selectOpponent('bot')"
+          >
+            🤖 vs Bot
+          </button>
+          <button
+            type="button"
+            class="ai-btn"
+            [class.active]="opponentKind === 'online'"
+            (click)="selectOpponent('online')"
+          >
+            🌐 Online
+          </button>
+        </div>
+
+        <!-- Local 2P Second Player Name Input -->
+        <div class="local-2p-names" *ngIf="opponentKind === 'local2p'">
+          <div class="p1-vs-badge">
+            <span class="p1-dot blue"></span>
+            <span>Player 1 (Blue): <strong>{{ localPlayer1Name || 'You' }}</strong></span>
+          </div>
+
+          <div class="online-name-wrap">
+            <label for="localP2NameInput" class="online-name-label">2ND PLAYER NAME (RED · TOP)</label>
+            <input
+              id="localP2NameInput"
+              type="text"
+              maxlength="16"
+              class="online-name-input"
+              placeholder="Enter 2nd player name..."
+              [(ngModel)]="localPlayer2Name"
+              (ngModelChange)="localNameError = ''"
+              (keydown.enter)="onStart()"
+            />
+          </div>
+
+          <div class="online-err" *ngIf="localNameError">{{ localNameError }}</div>
+        </div>
+
+        <!-- Local 2P / Bot Start Button -->
+        <button
+          *ngIf="!onlineEnabled"
+          type="button"
+          class="start-duel-btn"
+          (click)="onStart()"
+        >
+          START DUEL
+        </button>
+
+        <!-- Online Room Hub -->
+        <div class="online-panel" *ngIf="onlineEnabled">
+          <!-- Idle / Error state: Require / Edit Name + Create, Quick Match, or Join by Code -->
+          <ng-container *ngIf="online.status === 'idle' || online.status === 'error' || online.status === 'disconnected'">
+            <div class="online-name-wrap">
+              <label for="onlineNameInput" class="online-name-label">YOUR PLAYER NAME</label>
+              <input
+                id="onlineNameInput"
+                type="text"
+                maxlength="16"
+                class="online-name-input"
+                placeholder="Enter your name..."
+                [(ngModel)]="onlinePlayerName"
+                (ngModelChange)="onlineNameError = ''"
+              />
+            </div>
+
+            <div class="online-err" *ngIf="onlineNameError">{{ onlineNameError }}</div>
+            <div class="online-err" *ngIf="!onlineNameError && online.status === 'error'">{{ online.statusText }}</div>
+
+            <div class="online-btn-row">
+              <button type="button" class="online-act-btn primary" (click)="findWorldMatch()">
+                ⚡ Quick Match
+              </button>
+              <button type="button" class="online-act-btn" (click)="createRoom()">
+                🔗 Create Code
+              </button>
+            </div>
+
+            <div class="join-code-row">
+              <input
+                type="tel"
+                inputmode="numeric"
+                maxlength="6"
+                class="code-input"
+                placeholder="Enter 4-digit code"
+                [(ngModel)]="joinCode"
+                (keydown.enter)="joinByCode()"
+              />
+              <button
+                type="button"
+                class="join-go-btn"
+                [disabled]="joinCode.trim().length < 4"
+                (click)="joinByCode()"
+              >
+                Join
+              </button>
+            </div>
+          </ng-container>
+
+          <!-- Creating / Waiting / Joining / Connecting -->
+          <ng-container *ngIf="online.status === 'creating' || online.status === 'waiting' || online.status === 'joining' || online.status === 'connecting'">
+            <div class="room-code-box" *ngIf="online.roomCode">
+              <span class="rc-label">ROOM CODE</span>
+              <strong>{{ online.roomCode }}</strong>
+            </div>
+
+            <p class="online-wait-text">
+              <span class="wait-spinner" aria-hidden="true"></span>
+              <span>{{ online.statusText }}</span>
+            </p>
+
+            <div class="share-row" *ngIf="online.status === 'waiting' && online.roomCode">
+              <button type="button" class="share-pill" (click)="copyInviteLink()">
+                {{ copied ? '✓ Link Copied' : '📋 Copy Invite Link' }}
+              </button>
+              <a
+                class="share-pill wa"
+                [href]="whatsappShareUrl"
+                target="_blank"
+                rel="noopener"
+              >
+                WhatsApp
+              </a>
+            </div>
+
+            <button type="button" class="cancel-online-btn" (click)="cancelOnlineSearch()">
+              Cancel
+            </button>
+          </ng-container>
+        </div>
+      </div>
+    </div>
+
+    <!-- Winner / Draw Celebration Overlay -->
+    <div class="duel-overlay winner-backdrop" *ngIf="winner">
+      <div class="overlay-card winner-card" [ngClass]="'win-' + winner">
+        <div class="trophy-anim" aria-hidden="true">
+          {{ winner === 'draw' ? '🤝' : '🏆' }}
+        </div>
+        <h2 *ngIf="winner === 'draw'">Deadlock Draw!</h2>
+        <ng-container *ngIf="winner !== 'draw'">
+          <h2 *ngIf="onlineEnabled">{{ winner === bottomSide ? ((online.myName || 'You') + ' Wins!') : ((online.rivalName || 'Rival') + ' Wins!') }}</h2>
+          <h2 *ngIf="!onlineEnabled && winner === 'red'">{{ aiEnabled ? 'Red Bot Wins!' : ((localPlayer2Name || scoreService.getPlayer2Name() || 'Red Player') + ' Wins!') }}</h2>
+          <h2 *ngIf="!onlineEnabled && winner === 'blue'">{{ ((localPlayer1Name || scoreService.getPlayerName()) ? (localPlayer1Name || scoreService.getPlayerName()) + ' Wins!' : 'Blue Player Wins!') }}</h2>
+        </ng-container>
+
+        <p class="win-reason" *ngIf="winReason">{{ winReason }}</p>
+
+        <div class="final-score-pill">
+          <span class="f-red">
+            {{ onlineEnabled ? (online.mySide === 'red' ? (online.myName || 'RED') : (online.rivalName || 'RED')) : (aiEnabled ? 'BOT' : (localPlayer2Name || scoreService.getPlayer2Name() || 'RED P2')) }} {{ redScore }}
+          </span>
+          <span class="f-vs">:</span>
+          <span class="f-blue">
+            {{ blueScore }} {{ onlineEnabled ? (online.mySide === 'blue' ? (online.myName || 'BLUE') : (online.rivalName || 'BLUE')) : (localPlayer1Name || scoreService.getPlayerName() || 'BLUE P1') }}
+          </span>
+        </div>
+
+        <div class="win-actions">
+          <button type="button" class="start-duel-btn" (click)="onRematch()">
+            Play Again
+          </button>
+          <button type="button" class="next-game-btn" (click)="onNextChallenge()">
+            Next Game →
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM HUD -->
+  <footer
+    class="player-bar"
+    [ngClass]="bottomSide === 'red' ? 'red-bar' : 'blue-bar'"
+    [class.turn-active]="activeTurn === bottomSide"
+  >
+    <div class="player-badge">
+      <span class="dot" [ngClass]="bottomSide === 'red' ? 'red-dot' : 'blue-dot'"></span>
+      <span class="pname">{{ bottomHudLabel }}</span>
+    </div>
+
+    <div class="score-pips" *ngIf="targetScore > 1" aria-hidden="true">
+      <span
+        *ngFor="let i of pipsArray"
+        class="pip"
+        [ngClass]="bottomSide === 'red' ? 'red-pip' : 'blue-pip'"
+        [class.filled]="i < bottomScore"
+      ></span>
+    </div>
+
+    <div class="score-num" [ngClass]="bottomSide === 'red' ? 'red-num' : 'blue-num'">
+      {{ bottomScore }}
+    </div>
+  </footer>
+</div>

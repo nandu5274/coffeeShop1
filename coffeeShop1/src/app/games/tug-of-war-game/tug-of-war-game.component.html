@@ -1,0 +1,71 @@
+<app-two-player-shell
+  gameId="tug-of-war"
+  title="Pull the Rope"
+  icon="🪢"
+  subtitle="Tap as fast as you can to pull the golden knot over your line!"
+  controlsHint="Rapidly tap your side! Red TOP · Blue BOTTOM (or Bot / Online)"
+  [redScore]="redScore"
+  [blueScore]="blueScore"
+  [targetScore]="targetScore"
+  [aiEnabled]="aiEnabled"
+  [started]="started"
+  [winner]="winner"
+  [winReason]="winner ? 'Fastest fingers in Cafe Kubera!' : ''"
+  (aiModeChange)="onAiModeChange($event)"
+  (onlineStateChange)="onOnlineStateChange($event)"
+  (startMatch)="startMatch()"
+  (rematch)="rematch()"
+  (nextChallenge)="onNextChallenge()"
+>
+  <div class="tug-stage">
+    <!-- RED TAP ZONE (top, hidden when online since remote player taps their own bottom screen) -->
+    <button
+      *ngIf="!onlineEnabled"
+      type="button"
+      class="tap-zone red-zone"
+      [class.flipped]="!aiEnabled"
+      [class.flash]="redFlash"
+      [disabled]="aiEnabled || roundPaused"
+      (pointerdown)="pull('red', $event)"
+    >
+      <span class="zone-title">{{ aiEnabled ? 'RED BOT PULLING' : 'TAP FAST! 🔥' }}</span>
+      <span class="tap-counter">{{ redTaps }} pulls</span>
+    </button>
+
+    <!-- MIDDLE ROPE TRACK -->
+    <div class="rope-arena" [class.online-tall]="onlineEnabled">
+      <div class="kubera-bg-logo" aria-hidden="true">CAFE KUBERA</div>
+      <div class="finish-line" [ngClass]="topFinishSide === 'red' ? 'red-line' : 'blue-line'">
+        <span>{{ onlineEnabled ? 'RIVAL WIN' : 'RED WIN' }}</span>
+      </div>
+
+      <div class="rope-track">
+        <div class="braided-rope" [style.transform]="markerTransform">
+          <div class="rope-strand"></div>
+          <div class="golden-knot" [class.pulling]="started && !roundPaused">
+            <span>🎗️</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="finish-line" [ngClass]="localBottomSide === 'red' ? 'red-line' : 'blue-line'">
+        <span>{{ onlineEnabled ? 'YOUR WIN LINE' : 'BLUE WIN' }}</span>
+      </div>
+
+      <div class="round-banner" *ngIf="roundBanner">{{ roundBanner }}</div>
+    </div>
+
+    <!-- LOCAL TAP ZONE (bottom) -->
+    <button
+      type="button"
+      class="tap-zone"
+      [ngClass]="localBottomSide === 'red' ? 'red-zone' : 'blue-zone'"
+      [class.flash]="localBottomSide === 'red' ? redFlash : blueFlash"
+      [disabled]="roundPaused"
+      (pointerdown)="pull(localBottomSide, $event)"
+    >
+      <span class="zone-title">{{ onlineEnabled ? 'TAP FAST TO PULL! ⚡' : 'TAP FAST! ⚡' }}</span>
+      <span class="tap-counter">{{ localBottomSide === 'red' ? redTaps : blueTaps }} pulls</span>
+    </button>
+  </div>
+</app-two-player-shell>

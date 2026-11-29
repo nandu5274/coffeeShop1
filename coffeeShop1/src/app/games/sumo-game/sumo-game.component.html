@@ -1,0 +1,90 @@
+<app-two-player-shell
+  gameId="sumo"
+  title="Sumo Ring"
+  icon="🥋"
+  subtitle="Push your opponent completely out of the Dohyo ring!"
+  controlsHint="Steer your Sumo thumbpad + tap SLAM to shove rival out! First to 3 wins."
+  [redScore]="redScore"
+  [blueScore]="blueScore"
+  [targetScore]="targetScore"
+  [aiEnabled]="aiEnabled"
+  [started]="started"
+  [winner]="winner"
+  [winReason]="winner ? 'Champion of the Dohyo Ring!' : ''"
+  (aiModeChange)="onAiModeChange($event)"
+  (onlineStateChange)="onOnlineStateChange($event)"
+  (startMatch)="startMatch()"
+  (rematch)="rematch()"
+  (nextChallenge)="onNextChallenge()"
+>
+  <div class="sumo-layout">
+    <!-- RED CONTROL DECK (top, only in local 2P / vs Bot) -->
+    <div
+      *ngIf="!onlineEnabled"
+      class="control-deck red-deck"
+      [class.flipped]="!aiEnabled"
+      [class.bot-dim]="aiEnabled"
+    >
+      <div
+        class="joy-pad red-joy"
+        (pointerdown)="onStickDown('red', $event)"
+        (pointermove)="onStickMove('red', $event)"
+        (pointerup)="onStickUp('red', $event)"
+        (pointercancel)="onStickUp('red', $event)"
+      >
+        <div
+          class="joy-knob red-knob"
+          [style.transform]="'translate(' + redStick.knobX + 'px,' + redStick.knobY + 'px)'"
+        ></div>
+      </div>
+
+      <button
+        type="button"
+        class="slam-btn red-slam"
+        [class.ready]="redCooldownReady"
+        [disabled]="aiEnabled || !redCooldownReady"
+        (pointerdown)="triggerSlam('red')"
+      >
+        {{ aiEnabled ? 'BOT' : (redCooldownReady ? 'SLAM!' : 'WAIT') }}
+      </button>
+    </div>
+
+    <!-- CENTER UNOBSTRUCTED DOHYO ARENA -->
+    <div #stageHost class="sumo-stage">
+      <canvas #sumoCanvas class="sumo-canvas"></canvas>
+      <div class="round-pill" *ngIf="roundBanner">{{ roundBanner }}</div>
+    </div>
+
+    <!-- LOCAL PLAYER CONTROL DECK (bottom; Red when Online Guest, Blue otherwise) -->
+    <div
+      class="control-deck"
+      [ngClass]="localBottomSide === 'red' ? 'red-deck blue-deck' : 'blue-deck'"
+    >
+      <div
+        class="joy-pad"
+        [ngClass]="localBottomSide === 'red' ? 'red-joy' : 'blue-joy'"
+        (pointerdown)="onStickDown(localBottomSide, $event)"
+        (pointermove)="onStickMove(localBottomSide, $event)"
+        (pointerup)="onStickUp(localBottomSide, $event)"
+        (pointercancel)="onStickUp(localBottomSide, $event)"
+      >
+        <div
+          class="joy-knob"
+          [ngClass]="localBottomSide === 'red' ? 'red-knob' : 'blue-knob'"
+          [style.transform]="'translate(' + (localBottomSide === 'red' ? redStick.knobX : blueStick.knobX) + 'px,' + (localBottomSide === 'red' ? redStick.knobY : blueStick.knobY) + 'px)'"
+        ></div>
+      </div>
+
+      <button
+        type="button"
+        class="slam-btn"
+        [ngClass]="localBottomSide === 'red' ? 'red-slam' : 'blue-slam'"
+        [class.ready]="localBottomSide === 'red' ? redCooldownReady : blueCooldownReady"
+        [disabled]="!(localBottomSide === 'red' ? redCooldownReady : blueCooldownReady)"
+        (pointerdown)="triggerSlam(localBottomSide)"
+      >
+        {{ (localBottomSide === 'red' ? redCooldownReady : blueCooldownReady) ? 'SLAM!' : 'WAIT' }}
+      </button>
+    </div>
+  </div>
+</app-two-player-shell>

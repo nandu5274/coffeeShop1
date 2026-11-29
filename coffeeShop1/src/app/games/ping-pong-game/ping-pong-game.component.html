@@ -1,0 +1,31 @@
+<app-two-player-shell
+  gameId="ping-pong"
+  title="Neon Ping Pong"
+  icon="🏓"
+  subtitle="Defend your baseline & blast angled speed shots!"
+  controlsHint="Multi-touch: Drag top (Red) & bottom (Blue) — or Bot / Online"
+  [redScore]="redScore"
+  [blueScore]="blueScore"
+  [targetScore]="targetScore"
+  [aiEnabled]="aiEnabled"
+  [started]="started"
+  [winner]="winner"
+  [winReason]="winner ? 'First to ' + targetScore + ' rally points!' : ''"
+  (aiModeChange)="onAiModeChange($event)"
+  (onlineStateChange)="onOnlineStateChange($event)"
+  (startMatch)="startMatch()"
+  (rematch)="rematch()"
+  (nextChallenge)="onNextChallenge()"
+>
+  <div #stageHost class="pong-stage">
+    <canvas
+      #pongCanvas
+      class="pong-canvas"
+      (pointerdown)="onPointerDown($event)"
+      (pointermove)="onPointerMove($event)"
+      (pointerup)="onPointerUp($event)"
+      (pointercancel)="onPointerUp($event)"
+      (lostpointercapture)="onPointerUp($event)"
+    ></canvas>
+  </div>
+</app-two-player-shell>

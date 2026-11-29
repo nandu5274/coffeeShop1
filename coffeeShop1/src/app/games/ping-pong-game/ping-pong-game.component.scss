@@ -1,0 +1,22 @@
+:host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pong-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.pong-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}

@@ -248,6 +248,7 @@
                   id="paidOrdersUsername"
                   name="paidOrdersUsername"
                   [(ngModel)]="paidOrdersUsername"
+                  (ngModelChange)="onPaidOrdersUsernameChange($event)"
                   placeholder="Enter employee username"
                   autocomplete="username"
                   class="paid-auth-input"

@@ -41,6 +41,35 @@
   <div class="menu-canvas-sheet">
     <div class="container menu-sheet-inner">
 
+      <!-- Compact Fixed-on-Scroll Games Invite Below Header -->
+      <div
+        *ngIf="showMenu && !isLoading"
+        #gamesBarAnchor
+        class="menu-games-slot"
+        [style.minHeight.px]="gamesBarPinState.placeholderHeightPx || null"
+      >
+        <div
+          #gamesBar
+          class="menu-games-invite"
+          [class.is-pinned-top]="gamesBarPinState.pinned"
+          [style.top.px]="gamesBarPinState.pinned ? gamesBarPinState.topPx : null"
+          (click)="openGamesLounge()"
+          role="button"
+          tabindex="0"
+          (keydown.enter)="openGamesLounge()"
+        >
+          <div class="menu-games-invite-inner">
+            <div class="mgi-left">
+              <span class="mgi-icon" aria-hidden="true"><i class="bi bi-controller"></i></span>
+              <span class="mgi-copy">Until order comes, enjoy the games</span>
+            </div>
+            <button type="button" class="mgi-cta" (click)="openGamesLounge(); $event.stopPropagation()">
+              Play →
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Sticky Compact Quick-Filter Bar -->
       <div *ngIf="showMenu" class="menu-controls-dock">
         <div class="quick-filter-strip">
@@ -108,7 +137,7 @@
                   <div *ngFor="let menuItem of group.items; trackBy: trackByItemId" class="menu-item-v2"
                     (click)="openModal(menuItem)">
                     <div class="item-left-side">
-                      <span class="veg-badge-v2" [ngClass]="isVeg(menuItem) ? 'is-veg' : 'is-nonveg'">
+                      <span *ngIf="showDietBadge(menuItem)" class="veg-badge-v2" [ngClass]="isVeg(menuItem) ? 'is-veg' : 'is-nonveg'">
                         <span class="badge-dot-v2"></span>
                       </span>
                       <div class="item-text-stack">
@@ -150,7 +179,7 @@
               <div *ngFor="let menuItem of filteredMenuItems; trackBy: trackByItemId" class="menu-item-v2"
                 (click)="openModal(menuItem)">
                 <div class="item-left-side">
-                  <span class="veg-badge-v2" [ngClass]="isVeg(menuItem) ? 'is-veg' : 'is-nonveg'">
+                  <span *ngIf="showDietBadge(menuItem)" class="veg-badge-v2" [ngClass]="isVeg(menuItem) ? 'is-veg' : 'is-nonveg'">
                     <span class="badge-dot-v2"></span>
                   </span>
                   <div class="item-text-stack">
@@ -210,7 +239,7 @@
     <!-- Header -->
     <div class="modal-top-v2">
       <div class="modal-badges-v2">
-        <span class="veg-badge-v2"
+        <span *ngIf="showDietBadge(selectedItem)" class="veg-badge-v2"
           [ngClass]="(selectedItem.type || '').toLowerCase() === 'veg' || (selectedItem.type || '').toLowerCase() === 'v' ? 'is-veg' : 'is-nonveg'">
           <span class="badge-dot-v2"></span>
         </span>

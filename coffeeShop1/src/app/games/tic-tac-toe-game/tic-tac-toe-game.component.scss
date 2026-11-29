@@ -1,0 +1,149 @@
+:host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ttt-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  background: radial-gradient(circle at 50% 50%, #1a150f 0%, #0c0b09 78%);
+  overflow: hidden;
+
+  > :not(.kubera-bg-logo) {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+.kubera-bg-logo {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-12deg);
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: clamp(1.5rem, 8vw, 2.3rem);
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: #f3d28e;
+  white-space: nowrap;
+  opacity: 0.11;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+}
+
+.turn-banner {
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  border: 1px solid rgba(205, 164, 94, 0.22);
+  background: rgba(255, 248, 232, 0.04);
+  color: rgba(255, 248, 232, 0.45);
+  transition: all 0.2s ease;
+
+  &.flipped {
+    transform: rotate(180deg);
+  }
+
+  &.red-banner.active {
+    color: #fffef8;
+    border-color: #e54858;
+    background: rgba(229, 72, 88, 0.24);
+    box-shadow: 0 0 18px rgba(229, 72, 88, 0.35);
+  }
+
+  &.blue-banner.active {
+    color: #fffef8;
+    border-color: #4aa3df;
+    background: rgba(74, 163, 223, 0.24);
+    box-shadow: 0 0 18px rgba(74, 163, 223, 0.35);
+  }
+}
+
+.ttt-board {
+  width: min(82vw, 310px);
+  aspect-ratio: 1 / 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border-radius: 22px;
+  background: rgba(21, 18, 13, 0.94);
+  border: 1px solid rgba(205, 164, 94, 0.28);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6);
+
+  &.locked {
+    pointer-events: none;
+  }
+}
+
+.ttt-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  border: 1px solid rgba(205, 164, 94, 0.18);
+  background: rgba(255, 248, 232, 0.03);
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease;
+
+  &:active:not(.filled) {
+    transform: scale(0.94);
+    background: rgba(205, 164, 94, 0.12);
+  }
+
+  &.mark-red {
+    border-color: rgba(229, 72, 88, 0.55);
+    background: rgba(229, 72, 88, 0.1);
+  }
+
+  &.mark-blue {
+    border-color: rgba(74, 163, 223, 0.55);
+    background: rgba(74, 163, 223, 0.1);
+  }
+
+  &.win-cell {
+    transform: scale(1.04);
+    box-shadow: 0 0 20px rgba(205, 164, 94, 0.55);
+    border-color: #f3d28e;
+  }
+}
+
+.glyph {
+  font-size: 2.5rem;
+  font-weight: 900;
+  line-height: 1;
+  animation: glyphPop 0.22s cubic-bezier(0.22, 1.3, 0.36, 1);
+}
+
+.mark-red .glyph {
+  color: #e54858;
+  text-shadow: 0 0 16px rgba(229, 72, 88, 0.72);
+}
+
+.mark-blue .glyph {
+  color: #4aa3df;
+  text-shadow: 0 0 16px rgba(74, 163, 223, 0.72);
+}
+
+@keyframes glyphPop {
+  from {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

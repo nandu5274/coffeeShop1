@@ -105,6 +105,17 @@ body.staff-shell .settings-dropdown {
   display: none !important;
 }
 
+/* Immersive fullscreen mobile lounge when playing on /games */
+body.games-fullscreen #topbar,
+body.games-fullscreen #header,
+body.games-fullscreen .settings-dropdown,
+body.games-fullscreen .delivery-subheader,
+body.games-fullscreen .floating-bell,
+body.games-fullscreen app-delivery-bottom-nav,
+body.games-fullscreen app-footer {
+  display: none !important;
+}
+
 /* Extra top space when delivery address sub-header is visible */
 body.has-delivery-subheader {
   --delivery-subheader-offset: 2.15rem;

@@ -186,13 +186,20 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
     );
 
     console.log("caption")
-
-    this.revokeEditAccess()
+    this.apiEditStatus = false;
   }
   ngOnDestroy() {
     this.stopRealTimeSummaryPolling();
     this.clearPaidOrdersSessionTimer();
     this.clearPaidOrdersResendTimer();
+    if (this.countdownInterval) {
+      clearInterval(this.countdownInterval);
+      this.countdownInterval = null;
+    }
+    if (this.editRevokeTimer) {
+      clearTimeout(this.editRevokeTimer);
+      this.editRevokeTimer = null;
+    }
   }
   getTodayDateString(): string {
     const now = new Date();
@@ -1659,7 +1666,11 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
     try {
       const parsed = JSON.parse(atob(raw));
       const expiresAt = Number(parsed?.expiresAt || 0);
-      if (parsed?.username && expiresAt > Date.now()) {
+      if (
+        parsed?.username &&
+        !this.isDisallowedTestUsername(String(parsed.username)) &&
+        expiresAt > Date.now()
+      ) {
         this.isPaidOrdersUnlocked = true;
         this.paidOrdersLoggedInUser = String(parsed.username);
         this.paidOrdersLoggedInTimeDisplay = String(parsed.loggedInTimeDisplay || '');
@@ -1685,12 +1696,33 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
     return true;
   }
 
+  private readonly PAID_ORDERS_TEST_USERNAME_ERROR =
+    "Don't use test username. Use employee username.";
+
+  private isDisallowedTestUsername(username: string): boolean {
+    const normalized = String(username || '').trim();
+    return /^test([_\-\s]*(user|emp|employee|account)?\d*)$/i.test(normalized);
+  }
+
+  public onPaidOrdersUsernameChange(value: string): void {
+    if (this.isDisallowedTestUsername(value)) {
+      this.paidOrdersAuthError = this.PAID_ORDERS_TEST_USERNAME_ERROR;
+    } else if (this.paidOrdersAuthError === this.PAID_ORDERS_TEST_USERNAME_ERROR) {
+      this.paidOrdersAuthError = null;
+    }
+  }
+
   public submitPaidOrdersCredentials(): void {
     const username = (this.paidOrdersUsername || '').trim();
     const password = this.paidOrdersPassword || '';
 
     this.paidOrdersAuthError = null;
     this.paidOrdersAuthSuccess = null;
+
+    if (this.isDisallowedTestUsername(username)) {
+      this.paidOrdersAuthError = this.PAID_ORDERS_TEST_USERNAME_ERROR;
+      return;
+    }
 
     if (!username || !password) {
       this.paidOrdersAuthError = 'Please enter both username and password.';
@@ -2830,10 +2862,13 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
           this.showSpinner = false;
           this.openEditOrderPopup()
           console.log("trying to the edit access");
-          setTimeout(() => {
+          if (this.editRevokeTimer) {
+            clearTimeout(this.editRevokeTimer);
+          }
+          this.editRevokeTimer = setTimeout(() => {
             console.log("removing the edit access");
             this.revokeEditAccess();
-          }, 60000); // 300000 ms = 5 minutes
+          }, 60000); // 60 seconds
 
         } else {
           this.showSpinner = false;
@@ -3081,6 +3116,7 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
 
   countdown: number = 600; // 600 seconds = 10 minutes
   countdownInterval: any;
+  private editRevokeTimer: any = null;
 
   // Function to display the alert message and hide after 10 minutes
   showEditApprovalAlertMessage() {
@@ -3105,11 +3141,14 @@ export class PaymentComponent implements AfterViewInit, OnDestroy {
       }
     }, 1000); // 1000 ms = 1 second
 
-    // Hide the alert message after 10 minutes (600,000 ms)
-    setTimeout(() => {
+    // Hide the alert message after 60 seconds
+    if (this.editRevokeTimer) {
+      clearTimeout(this.editRevokeTimer);
+    }
+    this.editRevokeTimer = setTimeout(() => {
       this.revokeEditAccess();
       this.showAlert = false;
-    }, 60000); // 10 minutes = 600000 ms
+    }, 60000);
   }
 
 

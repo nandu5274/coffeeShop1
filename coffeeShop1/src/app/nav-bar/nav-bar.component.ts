@@ -43,8 +43,6 @@ showCustomerLoginModal:boolean=false;
 diable_login_btn:boolean=false;
 showCartIcon = false;
 
-isSettingsOpen: boolean = false;
-fontSizePercent: number = 100;
 themeMode: string = 'dark';
 
 showDeliveryLoc = false;
@@ -56,13 +54,8 @@ private subs: Subscription[] = [];
 private tableSessionTimer: ReturnType<typeof setTimeout> | null = null;
 
 ngOnInit(){
-  const savedFontSize = localStorage.getItem('app-font-size-percent');
-  if (savedFontSize) {
-    this.fontSizePercent = parseInt(savedFontSize, 10);
-    this.applyFontSize(this.fontSizePercent);
-  } else {
-    this.fontSizePercent = 100;
-  }
+  localStorage.removeItem('app-font-size-percent');
+  (document.body.style as any).zoom = '';
 
   const savedTheme = localStorage.getItem('app-theme-mode');
   if (savedTheme) {
@@ -215,6 +208,10 @@ this.subs.push(
     .subscribe(() => {
       this.refreshDeliveryLocChip();
       this.refreshCartIconVisibility();
+      if (this.showModal) {
+        this.showModal = false;
+        this.toggleBodyScroll(false);
+      }
     })
 );
 
@@ -394,8 +391,8 @@ pageType:any = "cap"
     this.showCustomerLoginModal=true;
   }
 
-  /** Close hamburger sidebar if open (so login modal is usable). */
-  private closeMobileNav(): void {
+  /** Close hamburger sidebar if open (so modals and direct links are usable). */
+  closeMobileNav(): void {
     const nav = document.getElementById('navbar');
     const toggle = document.querySelector('.mobile-nav-toggle');
     if (nav?.classList.contains('navbar-mobile')) {
@@ -462,35 +459,6 @@ this.router.navigate(['/profile'], { queryParams: { data: btoa(customer_details.
 
 }
 
-toggleSettingsDropdown(event: Event) {
-  event.stopPropagation();
-  this.isSettingsOpen = !this.isSettingsOpen;
-}
-
-resetFontSize(event: Event) {
-  event.stopPropagation();
-  this.fontSizePercent = 100;
-  localStorage.setItem('app-font-size-percent', '100');
-  this.applyFontSize(100);
-}
-
-onFontSizeChange(event: any) {
-  this.fontSizePercent = parseInt(event.target.value, 10);
-  localStorage.setItem('app-font-size-percent', String(this.fontSizePercent));
-  this.applyFontSize(this.fontSizePercent);
-}
-
-applyFontSize(percent: number) {
-  const zoomVal = percent / 100;
-  (document.body.style as any).zoom = String(zoomVal);
-}
-
-setThemeMode(theme: string) {
-  this.themeMode = theme;
-  localStorage.setItem('app-theme-mode', theme);
-  this.applyThemeMode(theme);
-}
-
 applyThemeMode(theme: string) {
   const body = document.body;
   if (theme === 'light') {
@@ -505,9 +473,6 @@ applyThemeMode(theme: string) {
 @HostListener('document:click', ['$event'])
 onDocumentClick(event: MouseEvent) {
   const target = event.target as HTMLElement;
-  if (this.isSettingsOpen && !target.closest('.settings-dropdown')) {
-    this.isSettingsOpen = false;
-  }
   if (this.isDropdownOpen && !target.closest('.user-dropdown')) {
     this.isDropdownOpen = false;
   }

@@ -1,0 +1,255 @@
+<section class="games-fullscreen-shell">
+  <div class="kubera-shell-watermark" aria-hidden="true">CAFE KUBERA</div>
+  <!-- Ultra-Slim Arcade Top Utility Bar -->
+  <header class="arcade-topbar">
+    <button
+      type="button"
+      class="topbar-back-btn"
+      (click)="goBack()"
+      [attr.aria-label]="activeGame && !sessionExpired ? 'Back to Games List' : (waitingBanner && !sessionExpired ? waitingBanner.backLabel : 'Back to Cafe Kubera Home')"
+    >
+      <i class="bi bi-arrow-left"></i>
+      <span>{{ activeGame && !sessionExpired ? 'All Games' : (waitingBanner && !sessionExpired ? waitingBanner.backLabel : 'Home') }}</span>
+    </button>
+
+    <div class="topbar-center-title" *ngIf="!activeGame">
+      <span>2 Player Challenge</span>
+    </div>
+
+    <nav class="game-pill-tabs" *ngIf="activeGame && !sessionExpired" role="tablist" aria-label="Switch mini game">
+      <button
+        *ngFor="let g of gamesCatalog"
+        type="button"
+        role="tab"
+        class="game-pill"
+        [class.active]="activeGame === g.id"
+        [attr.aria-selected]="activeGame === g.id"
+        [attr.title]="g.title"
+        (click)="selectGame(g.id)"
+      >
+        <span>{{ g.emoji }}</span>
+      </button>
+    </nav>
+
+    <div class="topbar-right-actions">
+      <span
+        class="topbar-timer-pill"
+        [class.low-time]="isLowTime"
+        title="Remaining play session time before returning to Cafe Kubera Home"
+      >
+        <i class="bi bi-hourglass-split"></i>
+        <span>{{ remainingTimeLabel }}</span>
+      </span>
+
+      <button
+        type="button"
+        class="topbar-sound-btn"
+        (click)="toggleMute()"
+        [attr.aria-label]="scoreService.isMuted ? 'Unmute sounds' : 'Mute sounds'"
+      >
+        <i class="bi" [ngClass]="scoreService.isMuted ? 'bi-volume-mute-fill' : 'bi-volume-up-fill'"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Compact Waiting Status Strip -->
+  <div class="waiting-mini-strip" *ngIf="waitingBanner && (!activeGame || !isActivelyPlaying)">
+    <span class="pulse-dot" aria-hidden="true"></span>
+    <span>{{ waitingBanner.orderLabel }} preparing · Play 2P or vs Bot while you wait</span>
+  </div>
+
+  <!-- STEP 1: Challenge Games Grid Lobby -->
+  <main class="games-lobby-body" *ngIf="!activeGame && !sessionExpired">
+    <div class="cup-scoreboard-banner">
+      <div class="cup-side red-side">
+        <span class="cup-label">{{ player2Name ? (player2Name + ' · RED') : 'RED · P2' }}</span>
+        <strong>{{ cupScores.red }}</strong>
+      </div>
+      <div class="cup-center">
+        <span class="cup-crown" aria-hidden="true">🏆</span>
+        <span class="cup-title">CHALLENGE CUP</span>
+        <button
+          type="button"
+          class="cup-reset-btn"
+          *ngIf="cupScores.red > 0 || cupScores.blue > 0"
+          (click)="resetCupScores()"
+        >
+          Reset
+        </button>
+      </div>
+      <div class="cup-side blue-side">
+        <span class="cup-label">{{ playerName ? (playerName + ' · BLUE') : 'BLUE · P1' }}</span>
+        <strong>{{ cupScores.blue }}</strong>
+      </div>
+    </div>
+
+    <div class="lobby-hero compact">
+      <div class="player-chip-row">
+        <button type="button" class="player-name-chip" (click)="openNamePrompt()">
+          <i class="bi bi-person-circle"></i>
+          <span>{{ playerName || 'Set Your Name' }}</span>
+          <i class="bi bi-pencil-fill edit-pen"></i>
+        </button>
+      </div>
+      <span class="lobby-kicker">2 PLAYERS · VS BOT · 🌐 WORLDWIDE ONLINE</span>
+      <h1>Choose Your Challenge</h1>
+      <p>Battle locally on one phone, challenge AI Bot, or share an online code!</p>
+    </div>
+
+    <!-- Quick Join Online Room Bar -->
+    <div class="lobby-online-bar">
+      <input
+        type="tel"
+        inputmode="numeric"
+        maxlength="6"
+        class="lobby-code-input"
+        placeholder="🌐 Have a 4-digit Room Code?"
+        [(ngModel)]="lobbyJoinCode"
+        (keydown.enter)="joinRoomFromLobby()"
+      />
+      <button
+        type="button"
+        class="lobby-join-btn"
+        [disabled]="lobbyJoining || lobbyJoinCode.trim().length < 4"
+        (click)="joinRoomFromLobby()"
+      >
+        {{ lobbyJoining ? 'Joining...' : 'Join Online' }}
+      </button>
+    </div>
+    <p class="lobby-online-err" *ngIf="lobbyJoinError">{{ lobbyJoinError }}</p>
+
+    <div class="multi-grid">
+      <button
+        *ngFor="let g of gamesCatalog; let i = index"
+        type="button"
+        class="multi-tile"
+        [style.animation-delay]="(i * 45) + 'ms'"
+        (click)="selectGame(g.id)"
+      >
+        <span class="tile-tag">{{ g.tag }}</span>
+        <div class="tile-icon" [ngClass]="g.accentClass" aria-hidden="true">
+          <span>{{ g.emoji }}</span>
+        </div>
+        <h3>{{ g.title }}</h3>
+        <p>{{ g.subtitle }}</p>
+        <div class="tile-bottom">
+          <span class="matches-pill" *ngIf="bestScores[g.id] > 0">
+            {{ bestScores[g.id] }} played
+          </span>
+          <span class="tile-play-badge">PLAY →</span>
+        </div>
+      </button>
+    </div>
+  </main>
+
+  <!-- STEP 2: Fullscreen Playable Stage -->
+  <main class="arcade-stage-body" *ngIf="activeGame && !sessionExpired">
+    <div class="stage-frame">
+      <app-air-hockey-game
+        *ngIf="activeGame === 'air-hockey'"
+        (matchFinished)="onCupWin($event)"
+        (playingStateChange)="onPlayingStateChange($event)"
+        (nextChallenge)="nextGame('air-hockey')"
+      ></app-air-hockey-game>
+
+      <app-ping-pong-game
+        *ngIf="activeGame === 'ping-pong'"
+        (matchFinished)="onCupWin($event)"
+        (playingStateChange)="onPlayingStateChange($event)"
+        (nextChallenge)="nextGame('ping-pong')"
+      ></app-ping-pong-game>
+
+      <app-sumo-game
+        *ngIf="activeGame === 'sumo'"
+        (matchFinished)="onCupWin($event)"
+        (playingStateChange)="onPlayingStateChange($event)"
+        (nextChallenge)="nextGame('sumo')"
+      ></app-sumo-game>
+
+      <app-spinner-war-game
+        *ngIf="activeGame === 'spinner-war'"
+        (matchFinished)="onCupWin($event)"
+        (playingStateChange)="onPlayingStateChange($event)"
+        (nextChallenge)="nextGame('spinner-war')"
+      ></app-spinner-war-game>
+
+      <app-tic-tac-toe-game
+        *ngIf="activeGame === 'tic-tac-toe'"
+        (matchFinished)="onCupWin($event)"
+        (playingStateChange)="onPlayingStateChange($event)"
+        (nextChallenge)="nextGame('tic-tac-toe')"
+      ></app-tic-tac-toe-game>
+
+      <app-tug-of-war-game
+        *ngIf="activeGame === 'tug-of-war'"
+        (matchFinished)="onCupWin($event)"
+        (playingStateChange)="onPlayingStateChange($event)"
+        (nextChallenge)="nextGame('tug-of-war')"
+      ></app-tug-of-war-game>
+
+      <app-snakes-game
+        *ngIf="activeGame === 'snakes'"
+        (matchFinished)="onCupWin($event)"
+        (playingStateChange)="onPlayingStateChange($event)"
+        (nextChallenge)="nextGame('snakes')"
+      ></app-snakes-game>
+
+      <app-penalty-kicks-game
+        *ngIf="activeGame === 'penalty'"
+        (matchFinished)="onCupWin($event)"
+        (playingStateChange)="onPlayingStateChange($event)"
+        (nextChallenge)="nextGame('penalty')"
+      ></app-penalty-kicks-game>
+    </div>
+  </main>
+
+  <!-- PLAYER NAME ENTRY MODAL (Prompted before entering games or invited online room) -->
+  <div class="name-modal-backdrop" *ngIf="showNameModal && !sessionExpired">
+    <form class="name-modal-card" (submit)="confirmPlayerName(); $event.preventDefault()">
+      <div class="nm-badge" aria-hidden="true">🎮</div>
+      <span class="nm-kicker">CAFE KUBERA ARCADE</span>
+      <h2>{{ pendingRoomCode ? 'Join Online Room #' + pendingRoomCode : 'Enter Your Name' }}</h2>
+      <p class="nm-sub">Your name will appear on the scoreboard and when playing online.</p>
+
+      <input
+        type="text"
+        maxlength="16"
+        class="nm-input"
+        placeholder="e.g. Rahul, Priya..."
+        name="arcadePlayerName"
+        [(ngModel)]="nameInput"
+        autofocus
+      />
+      <p class="nm-err" *ngIf="nameError">{{ nameError }}</p>
+
+      <button type="submit" class="nm-submit-btn">
+        {{ pendingRoomCode ? 'Save & Join Room →' : 'Continue to Games →' }}
+      </button>
+
+      <button
+        *ngIf="playerName && !pendingRoomCode"
+        type="button"
+        class="nm-cancel-btn"
+        (click)="showNameModal = false"
+      >
+        Keep "{{ playerName }}"
+      </button>
+    </form>
+  </div>
+
+  <!-- 1-HOUR PLAY LIMIT EXPIRED OVERLAY -->
+  <div class="name-modal-backdrop session-expired-backdrop" *ngIf="sessionExpired">
+    <div class="name-modal-card session-expired-card">
+      <div class="nm-badge" aria-hidden="true">⏳</div>
+      <span class="nm-kicker">CAFE KUBERA ARCADE</span>
+      <h2>1-Hour Play Session Complete</h2>
+      <p class="nm-sub">
+        You have reached the 1-hour game limit. All game cache and online rooms have been cleared to keep the server fast. Navigate back to the Cafe Kubera Home Page to start a fresh session.
+      </p>
+      <p class="redirect-countdown">Returning to Cafe Kubera Home in {{ redirectSeconds }}s…</p>
+      <button type="button" class="nm-submit-btn" (click)="goToKuberaHome()">
+        Go to Cafe Kubera Home →
+      </button>
+    </div>
+  </div>
+</section>

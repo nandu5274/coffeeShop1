@@ -1,0 +1,76 @@
+<app-two-player-shell
+  gameId="tic-tac-toe"
+  title="Tic Tac Toe"
+  icon="⭕"
+  subtitle="Neon Red O vs Blue X · Alternating starts each round!"
+  controlsHint="Take turns tapping any square · First player to 3 round wins takes the match!"
+  [redScore]="redScore"
+  [blueScore]="blueScore"
+  [targetScore]="targetScore"
+  [activeTurn]="started && !winner && !roundLocked ? currentTurn : null"
+  [aiEnabled]="aiEnabled"
+  [started]="started"
+  [winner]="winner"
+  [winReason]="winner ? '3-Round Tic Tac Toe Champion!' : ''"
+  (aiModeChange)="onAiModeChange($event)"
+  (onlineStateChange)="onOnlineStateChange($event)"
+  (startMatch)="startMatch()"
+  (rematch)="rematch()"
+  (nextChallenge)="onNextChallenge()"
+>
+  <div class="ttt-stage">
+    <div class="kubera-bg-logo" aria-hidden="true">CAFE KUBERA</div>
+    <!-- Top Turn Banner (flipped only in 2P same-phone mode; shows rival turn online) -->
+    <div
+      class="turn-banner"
+      [ngClass]="topBannerSide === 'red' ? 'red-banner' : 'blue-banner'"
+      [class.flipped]="!aiEnabled && !onlineEnabled"
+      [class.active]="currentTurn === topBannerSide && !roundLocked"
+    >
+      <span *ngIf="!roundMessage">
+        <ng-container *ngIf="onlineEnabled">
+          {{ currentTurn === topBannerSide ? '🌐 RIVAL TURN...' : 'YOUR TURN BELOW' }}
+        </ng-container>
+        <ng-container *ngIf="!onlineEnabled">
+          {{ currentTurn === 'red' ? (aiEnabled ? 'RED BOT THINKING...' : 'YOUR TURN (O)') : 'WAIT FOR BLUE' }}
+        </ng-container>
+      </span>
+      <span *ngIf="roundMessage">{{ roundMessage }}</span>
+    </div>
+
+    <!-- Center 3x3 Glowing Grid -->
+    <div class="ttt-board" [class.locked]="roundLocked">
+      <button
+        *ngFor="let cell of board; let idx = index"
+        type="button"
+        class="ttt-cell"
+        [class.filled]="cell !== null"
+        [class.mark-red]="cell === 'red'"
+        [class.mark-blue]="cell === 'blue'"
+        [class.win-cell]="isWinningCell(idx)"
+        (click)="playCell(idx)"
+        [attr.aria-label]="'Cell ' + (idx + 1)"
+      >
+        <span class="glyph" *ngIf="cell === 'red'">O</span>
+        <span class="glyph" *ngIf="cell === 'blue'">X</span>
+      </button>
+    </div>
+
+    <!-- Bottom Turn Banner -->
+    <div
+      class="turn-banner"
+      [ngClass]="bottomBannerSide === 'red' ? 'red-banner' : 'blue-banner'"
+      [class.active]="currentTurn === bottomBannerSide && !roundLocked"
+    >
+      <span *ngIf="!roundMessage">
+        <ng-container *ngIf="onlineEnabled">
+          {{ currentTurn === bottomBannerSide ? ('YOUR TURN (' + (bottomBannerSide === 'red' ? 'O' : 'X') + ')') : 'WAITING FOR RIVAL...' }}
+        </ng-container>
+        <ng-container *ngIf="!onlineEnabled">
+          {{ currentTurn === 'blue' ? 'YOUR TURN (X)' : (aiEnabled ? 'RED BOT TURN...' : 'WAIT FOR RED') }}
+        </ng-container>
+      </span>
+      <span *ngIf="roundMessage">{{ roundMessage }}</span>
+    </div>
+  </div>
+</app-two-player-shell>

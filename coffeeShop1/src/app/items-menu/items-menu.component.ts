@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild, ChangeDetectorRef } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, ChangeDetectorRef } from '@angular/core';
 import { Router } from '@angular/router';
 import { CartItemDto } from '../dtos/CartItemDto';
 import { SharedService } from '../service/shared-service';
@@ -8,12 +8,15 @@ import { MenuDataService } from '../service/menu-data.service';
 import { SELF_ORDERING_ENABLED } from '../common/constanst';
 import {
   MenuCourseGroup,
+  PinnedMenuBarState,
+  computePinnedMenuGamesBar,
   filterMenuItemsList,
   formatMenuLabel,
   groupMenuItemsByCourse,
   hasItemCustomizations,
   isVegMenuItem,
   populateDefaultExpandedCourses,
+  shouldShowDietBadge,
   toggleSingleAccordionSection
 } from '../common/menu-view.utils';
 import { Subject, takeUntil } from 'rxjs';
@@ -43,6 +46,12 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit, OnDestroy {
   showCourse: any = false
   showChefSplPopup: boolean = false;
   chefSplItems: any[] = [];
+  gamesBarPinState: PinnedMenuBarState = { pinned: false, topPx: 58, placeholderHeightPx: 0 };
+  private stickySettleTimer: ReturnType<typeof setTimeout> | null = null;
+
+  @ViewChild('menuSection') menuSectionRef?: ElementRef<HTMLElement>;
+  @ViewChild('gamesBarAnchor') gamesBarAnchorRef?: ElementRef<HTMLElement>;
+  @ViewChild('gamesBar') gamesBarRef?: ElementRef<HTMLElement>;
 
   ngOnInit(): void {
     const urlParams = new URLSearchParams(window.location.search);
@@ -99,6 +108,36 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit, OnDestroy {
     this.showChefSplPopup = false;
     sessionStorage.setItem('hasSeenChefSplPopup', 'true');
     this.updateBodyScrollLock();
+  }
+
+  openGamesLounge(): void {
+    this.router.navigate(['/games'], { queryParams: { from: 'menu' } });
+  }
+
+  @HostListener('window:scroll')
+  @HostListener('window:resize')
+  onViewportScrollOrResize(): void {
+    this.syncPinnedGamesBar();
+    if (this.stickySettleTimer !== null) {
+      clearTimeout(this.stickySettleTimer);
+    }
+    this.stickySettleTimer = setTimeout(() => this.syncPinnedGamesBar(), 420);
+  }
+
+  private syncPinnedGamesBar(): void {
+    const next = computePinnedMenuGamesBar(
+      this.menuSectionRef?.nativeElement,
+      this.gamesBarAnchorRef?.nativeElement,
+      this.gamesBarRef?.nativeElement
+    );
+    if (
+      next.pinned !== this.gamesBarPinState.pinned ||
+      next.topPx !== this.gamesBarPinState.topPx ||
+      next.placeholderHeightPx !== this.gamesBarPinState.placeholderHeightPx
+    ) {
+      this.gamesBarPinState = next;
+      this.cdRef.markForCheck();
+    }
   }
 
   public loadScript(url: string) {
@@ -160,6 +199,7 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit, OnDestroy {
     if (!this.isCap && this.is_login) {
       this.getLoyalPoints();
     }
+    setTimeout(() => this.syncPinnedGamesBar(), 0);
   }
 
   goToCap(): void {
@@ -175,6 +215,10 @@ export class ItemsMenuComponent implements AfterViewInit, OnInit, OnDestroy {
   }
   private destroy$ = new Subject<void>();
   ngOnDestroy(): void {
+    if (this.stickySettleTimer !== null) {
+      clearTimeout(this.stickySettleTimer);
+      this.stickySettleTimer = null;
+    }
     this.destroy$.next();
     this.destroy$.complete();
     window.removeEventListener('customEvent', this.handleCustomEvent);
@@ -371,6 +415,7 @@ onFlavourChange() {
       this.processMenuData(this.menuListData, false);
     } finally {
       this.isLoading = false;
+      setTimeout(() => this.syncPinnedGamesBar(), 0);
     }
   }
 
@@ -581,6 +626,10 @@ onFlavourChange() {
 
   isVeg(item: any): boolean {
     return isVegMenuItem(item);
+  }
+
+  showDietBadge(item: any): boolean {
+    return shouldShowDietBadge(item, this.menuCourseCuisineList?.cuisines || []);
   }
 
   hasCustomizations(item: any): boolean {

@@ -20,6 +20,42 @@ export interface MenuDirectorySection {
   categories: MenuDirectoryCategory[];
 }
 
+export interface PinnedMenuBarState {
+  pinned: boolean;
+  topPx: number;
+  placeholderHeightPx: number;
+}
+
+/** Computes viewport-fixed dock position directly beneath `#header` (or `.delivery-subheader`) while scrolling Menu pages. */
+export function computePinnedMenuGamesBar(
+  sectionEl: HTMLElement | undefined,
+  anchorEl: HTMLElement | undefined,
+  barEl: HTMLElement | undefined
+): PinnedMenuBarState {
+  if (typeof window === 'undefined' || !sectionEl || !anchorEl || !barEl) {
+    return { pinned: false, topPx: 0, placeholderHeightPx: 0 };
+  }
+
+  const subheader = document.querySelector('.delivery-subheader') as HTMLElement | null;
+  const header = document.getElementById('header');
+  const dockEl = subheader || header;
+  const headerBottom = dockEl ? Math.max(0, Math.round(dockEl.getBoundingClientRect().bottom)) : 58;
+
+  const anchorRect = anchorEl.getBoundingClientRect();
+  const sectionRect = sectionEl.getBoundingClientRect();
+  const barHeight = Math.max(barEl.offsetHeight || 0, anchorEl.offsetHeight || 0, 36);
+
+  const shouldPin =
+    anchorRect.top <= headerBottom + 2 &&
+    sectionRect.bottom > headerBottom + barHeight + 12;
+
+  return {
+    pinned: shouldPin,
+    topPx: headerBottom,
+    placeholderHeightPx: shouldPin ? barHeight : 0
+  };
+}
+
 export interface MenuFilterOptions {
   searchTerm: string;
   activeCuisine: string;
@@ -82,6 +118,50 @@ export function formatMenuLabel(raw: string): string {
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[_]+/g, ' ')
     .trim();
+}
+
+const DIET_BADGE_HIDDEN_CATEGORIES = new Set<string>([
+  'barista',
+  'beverages',
+  'beverage',
+  'hotcoffees',
+  'coldcoffees',
+  'matcha',
+  'greentea',
+  'icetea',
+  'icedtea',
+  'shakes',
+  'mocktails',
+  'soda',
+  'freshjuice',
+  'cookies'
+]);
+
+function normalizeMenuKey(raw: string): string {
+  return String(raw || '')
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
+}
+
+/** Hides green/red diet badges for Barista and Beverages menu items. */
+export function shouldShowDietBadge(item: any, cuisines: any[] = []): boolean {
+  const cat = normalizeMenuKey(item?.cuisine || '');
+  if (!cat) {
+    return true;
+  }
+  if (DIET_BADGE_HIDDEN_CATEGORIES.has(cat)) {
+    return false;
+  }
+  for (const entry of cuisines || []) {
+    const cuisineType = normalizeMenuKey(entry?.cuisine?.type || '');
+    if (cuisineType === 'barista' || cuisineType === 'beverages' || cuisineType === 'beverage') {
+      const itemsList: string[] = Array.isArray(entry?.cuisine?.items) ? entry.cuisine.items : [];
+      if (itemsList.some((k: string) => normalizeMenuKey(k) === cat)) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 /** Checks if a menu item should render as vegetarian. */

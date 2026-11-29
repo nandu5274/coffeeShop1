@@ -1,0 +1,111 @@
+<app-two-player-shell
+  gameId="penalty"
+  title="Penalty Kicks"
+  icon="⚽"
+  subtitle="Outsmart your rival — take turns as Striker & Goalkeeper!"
+  controlsHint="Pick LEFT, CENTER, or RIGHT secretly · First to 3 goals wins!"
+  [redScore]="redScore"
+  [blueScore]="blueScore"
+  [targetScore]="targetScore"
+  [activeTurn]="activeActor"
+  [aiEnabled]="aiEnabled"
+  [started]="started"
+  [winner]="winner"
+  [winReason]="winner ? 'Golden Boot Penalty Champion!' : ''"
+  (aiModeChange)="onAiModeChange($event)"
+  (onlineStateChange)="onOnlineStateChange($event)"
+  (startMatch)="startMatch()"
+  (rematch)="rematch()"
+  (nextChallenge)="onNextChallenge()"
+>
+  <div class="penalty-stage">
+    <!-- RED ACTION DECK (hidden in Online mode; Guest plays on own upright bottom deck) -->
+    <div
+      *ngIf="!onlineEnabled"
+      class="action-deck red-deck"
+      [class.flipped]="!aiEnabled"
+      [class.my-turn]="activeActor === 'red'"
+      [class.bot-dim]="aiEnabled"
+    >
+      <div class="deck-status">
+        <ng-container *ngIf="activeActor === 'red'">
+          {{ phase === 'pick_shot' ? '⚽ SHOOT: PICK TARGET' : '🧤 KEEP: PICK DIVE' }}
+        </ng-container>
+        <ng-container *ngIf="activeActor !== 'red'">
+          {{ aiEnabled ? 'RED BOT READY' : (phase === 'resolving' ? 'WATCH THE SHOT!' : 'WAIT FOR BLUE...') }}
+        </ng-container>
+      </div>
+      <div class="lane-btns">
+        <button
+          *ngFor="let l of lanes"
+          type="button"
+          class="lane-btn red-lane"
+          [disabled]="aiEnabled || activeActor !== 'red'"
+          (click)="pickZone('red', l.id)"
+        >
+          <span>{{ l.icon }}</span>
+          <small>{{ l.label }}</small>
+        </button>
+      </div>
+    </div>
+
+    <!-- CENTER SOCCER PITCH -->
+    <div class="pitch-arena">
+      <div class="kubera-bg-logo" aria-hidden="true">CAFE KUBERA</div>
+      <div class="goal-frame" [class.goal-shake]="outcomeKind === 'goal'">
+        <div class="goal-net"></div>
+
+        <!-- Goalkeeper -->
+        <div
+          class="keeper-sprite"
+          [ngClass]="[keeper === 'red' ? 'keeper-red' : 'keeper-blue', 'pos-' + keeperLane, shotFired ? 'diving' : '']"
+        >
+          <span>🧤</span>
+        </div>
+
+        <!-- Outcome Pop -->
+        <div class="outcome-pill" *ngIf="outcomeBanner" [ngClass]="outcomeKind">
+          {{ outcomeBanner }}
+        </div>
+      </div>
+
+      <div class="penalty-spot" aria-hidden="true"></div>
+
+      <div
+        class="soccer-ball"
+        [ngClass]="['ball-' + ballLane, shotFired ? 'kicked' : '']"
+      >
+        ⚽
+      </div>
+    </div>
+
+    <!-- LOCAL ACTION DECK (bottom) -->
+    <div
+      class="action-deck"
+      [ngClass]="localBottomSide === 'red' ? 'red-deck blue-deck' : 'blue-deck'"
+      [class.my-turn]="activeActor === localBottomSide"
+    >
+      <div class="deck-status">
+        <ng-container *ngIf="activeActor === localBottomSide">
+          {{ phase === 'pick_shot' ? '⚽ SHOOT: PICK TARGET' : '🧤 KEEP: PICK DIVE' }}
+        </ng-container>
+        <ng-container *ngIf="activeActor !== localBottomSide">
+          {{ phase === 'resolving' ? 'WATCH THE SHOT!' : (onlineEnabled ? '🌐 RIVAL PICKING SECRETLY...' : (aiEnabled ? 'BOT AIMING...' : 'WAIT FOR RED...')) }}
+        </ng-container>
+      </div>
+      <div class="lane-btns">
+        <button
+          *ngFor="let l of lanes"
+          type="button"
+          class="lane-btn"
+          [ngClass]="localBottomSide === 'red' ? 'red-lane' : 'blue-lane'"
+          [disabled]="activeActor !== localBottomSide"
+          (click)="pickZone(localBottomSide, l.id)"
+        >
+          <span>{{ l.icon }}</span>
+          <small>{{ l.label }}</small>
+        </button>
+      </div>
+    </div>
+  </div>
+</app-two-player-shell>

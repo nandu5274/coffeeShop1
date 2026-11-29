@@ -8,6 +8,7 @@ import { BookingForm } from '../dtos/bookingForm';
 import { HttpClient } from '@angular/common/http';
 import { NgForm } from '@angular/forms';
 import { Subject, takeUntil } from 'rxjs';
+import { GamesScoreService } from '../games/games-score.service';
 import {
   DELIVERY_HOME_BUTTON_ENABLED,
   EMAILJS_SERVICE_ID,
@@ -45,6 +46,7 @@ export class HomePageComponent implements OnInit, AfterViewInit, OnDestroy {
   showMenu:any = this.sharedService.getShowMenuFlagData();
   showSpinner:any = false;
   ngOnInit() {
+    GamesScoreService.resetPlaySessionFromHome();
     this.route.fragment.pipe(takeUntil(this.destroy$)).subscribe((fragment) => {
       if (fragment) {
         this.scrollToFragment(fragment);

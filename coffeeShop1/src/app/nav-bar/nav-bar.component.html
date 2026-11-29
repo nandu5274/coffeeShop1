@@ -46,7 +46,8 @@
           <li><a class="nav-link scrollto" href="#membership" [class.active]="isOtherItemsActive" (click)="navigateToMenu('membership')"><i class="bi bi-card-heading me-2 d-lg-none"></i>Membership</a></li>
           <li><a class="nav-link scrollto" href="#contact"  [class.active]="isOtherItemsActive"  (click)="navigateToMenu('contact')"  ><i class="bi bi-envelope me-2 d-lg-none"></i>Contact</a></li>
           <li><a class="nav-link scrollto" href="#book-a-table" [class.active]="isOtherItemsActive" (click)="navigateToMenu('book-a-table'); $event.preventDefault()"><i class="bi bi-calendar-check me-2 d-lg-none"></i>Book Table</a></li>
-          <li><a class="nav-link" routerLink="/ar-view" style="color: #cda45e; font-weight: 600;"><i class="fa fa-cube me-2"></i>AR View</a></li>
+          <li><a class="nav-link" routerLink="/ar-view" (click)="closeMobileNav()" style="color: #cda45e; font-weight: 600;"><i class="fa fa-cube me-2"></i>AR View</a></li>
+          <li><a class="nav-link" routerLink="/games" (click)="closeMobileNav()" style="color: #cda45e; font-weight: 600;"><i class="bi bi-controller me-2"></i>Games</a></li>
           <li *ngIf="!diable_login_btn && !isLoggedIn" class="nav-login-item">
             <a class="nav-link nav-login-link" (click)="openCustomerLoginModal(); $event.preventDefault()"><i class="bi bi-person me-2 d-lg-none"></i>Login</a>
           </li>
@@ -86,43 +87,6 @@
         </div>
       </div>
 
-      <!-- Settings Floating Dropdown (hidden on delivery flow — overlaps glass cards) -->
-      <div class="settings-dropdown floating-settings" *ngIf="!showDeliverySubheader">
-        <button class="settings-btn" (click)="toggleSettingsDropdown($event)" aria-label="Settings">
-          <i class="bi bi-gear-fill"></i>
-        </button>
-        <div *ngIf="isSettingsOpen" class="settings-menu glass-panel">
-          <div class="settings-header">
-            <h6>Settings</h6>
-          </div>
-          <hr class="dropdown-divider">
-          
-          <!-- Font Size Slider -->
-          <div class="settings-item">
-            <div class="settings-label-container" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; width: 100%;">
-              <label for="fontSizeRange" class="settings-label" style="margin: 0; display: flex; align-items: center; justify-content: space-between; flex: 1;">
-                <span>Font Size</span>
-                <span class="value-badge">{{ fontSizePercent }}%</span>
-              </label>
-              <button class="reset-link-btn" (click)="resetFontSize($event)" style="background: none; border: none; color: #cda45e; font-size: 0.75rem; cursor: pointer; padding: 0 0 0 8px; text-decoration: underline; outline: none; font-weight: 600;">Reset</button>
-            </div>
-            <div class="slider-container">
-              <i class="bi bi-type" style="font-size: 0.85rem;" title="Decrease text size"></i>
-              <input 
-                type="range" 
-                id="fontSizeRange" 
-                min="80" 
-                max="140" 
-                step="5" 
-                [value]="fontSizePercent" 
-                (input)="onFontSizeChange($event)"
-                class="form-range custom-slider"
-              />
-              <i class="bi bi-type" style="font-size: 1.3rem;" title="Increase text size"></i>
-            </div>
-          </div>
-        </div>
-      </div>
      <a href="#book-a-table" class="book-a-table-btn scrollto d-flex" (click)="navigateToMenu('book-a-table'); $event.preventDefault()">Book Table</a>
      
     </div>

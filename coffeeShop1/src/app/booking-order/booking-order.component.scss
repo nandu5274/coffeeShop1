@@ -8,10 +8,13 @@
 
 #card{
     width: 285px;
-    height: 185px;
+    min-height: 185px;
+    height: auto;
     background-color: rgb(41, 41, 41);
     border-radius: 0 .5rem .5rem 0;
-    
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
 }
 
 .order-detail-img {
@@ -136,27 +139,36 @@ font-family: open-sans, Arial, Helvetica, sans-serif;
 
  }
 
+ .cta {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 18px 14px;
+ }
+
  .cta button{
     position: relative;
-    margin: -3px 7px 6px 154px;
+    margin: 0;
     background-color:#ffc83d;
     border: 1px solid #ffc83d;
     color: #292929;
-    padding: 5px 16px;
+    padding: 6px 14px;
     text-align: center;
     text-decoration: none;
     display: inline-block;
-    font-size: 14px;
-    border-radius: .2rem;
+    font-size: 13px;
+    border-radius: 999px;
     
     font-family: poppins,Arial, Helvetica, sans-serif ;
     font-weight: 600;
-    transition-duration: 0.4s;
+    transition-duration: 0.25s;
    cursor:pointer;
  }
  .cta button:hover {
     background-color: #292929;
-    border: 1px solid #ffc83d; ;
+    border: 1px solid #ffc83d;
     color: #ffc83d;
   }
 
@@ -359,12 +371,11 @@ font-family: open-sans, Arial, Helvetica, sans-serif;
     }
 
     #card {
-        
       width: 271px;
-      height: 197px;
-        background-color: rgb(41, 41, 41);
-        border-radius: 0rem 0rem 0.5rem 0.5rem;
-
+      min-height: 197px;
+      height: auto;
+      background-color: rgb(41, 41, 41);
+      border-radius: 0rem 0rem 0.5rem 0.5rem;
     }
 
     .order-detail-img {
@@ -386,22 +397,26 @@ font-family: open-sans, Arial, Helvetica, sans-serif;
         align-items: center;
         font-size: 1.8em;
     }
+    .cta {
+        justify-content: center;
+        padding: 10px 14px 14px;
+    }
     .cta button{
         position: relative;
-        margin:   7px 1px -6px 87px;
+        margin: 0;
         background-color:#ffc83d;
         border: 1px solid #ffc83d;
         color: #292929;
-        padding: 5px 16px;
+        padding: 6px 14px;
         text-align: center;
         text-decoration: none;
         display: inline-block;
-        font-size: 14px;
-        border-radius: .2rem;
+        font-size: 13px;
+        border-radius: 999px;
         
         font-family: poppins,Arial, Helvetica, sans-serif ;
         font-weight: 600;
-        transition-duration: 0.4s;
+        transition-duration: 0.25s;
        cursor:pointer;
      }
 

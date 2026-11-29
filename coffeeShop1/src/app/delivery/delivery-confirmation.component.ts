@@ -69,4 +69,14 @@ export class DeliveryConfirmationComponent implements OnInit {
     sessionStorage.setItem('order_mode', 'delivery');
     this.router.navigate(['/menu'], { fragment: 'menu' });
   }
+
+  goGames(): void {
+    this.router.navigate(['/games'], {
+      queryParams: {
+        order: this.order?.tableNo || this.order?.orderRefId || '',
+        from: 'delivery',
+        trackId: this.order?.mapId || ''
+      }
+    });
+  }
 }

@@ -1,0 +1,90 @@
+<app-two-player-shell
+  gameId="spinner-war"
+  title="Spinner War"
+  icon="🌀"
+  subtitle="Spin, grab lightning orbs & knock rival off the shrinking ring!"
+  controlsHint="Steer your Spinner + tap TURBO to slam opponent out! First to 3 wins."
+  [redScore]="redScore"
+  [blueScore]="blueScore"
+  [targetScore]="targetScore"
+  [aiEnabled]="aiEnabled"
+  [started]="started"
+  [winner]="winner"
+  [winReason]="winner ? 'Supreme Neon Spinner!' : ''"
+  (aiModeChange)="onAiModeChange($event)"
+  (onlineStateChange)="onOnlineStateChange($event)"
+  (startMatch)="startMatch()"
+  (rematch)="rematch()"
+  (nextChallenge)="onNextChallenge()"
+>
+  <div class="spinner-layout">
+    <!-- RED TOP DECK (hidden when online; controlled on Guest's own bottom deck) -->
+    <div
+      *ngIf="!onlineEnabled"
+      class="control-deck red-deck"
+      [class.flipped]="!aiEnabled"
+      [class.bot-dim]="aiEnabled"
+    >
+      <div
+        class="joy-pad red-joy"
+        (pointerdown)="onStickDown('red', $event)"
+        (pointermove)="onStickMove('red', $event)"
+        (pointerup)="onStickUp('red', $event)"
+        (pointercancel)="onStickUp('red', $event)"
+      >
+        <div
+          class="joy-knob red-knob"
+          [style.transform]="'translate(' + redStick.knobX + 'px,' + redStick.knobY + 'px)'"
+        ></div>
+      </div>
+
+      <button
+        type="button"
+        class="turbo-btn red-turbo"
+        [class.ready]="redBoostReady"
+        [disabled]="aiEnabled || !redBoostReady"
+        (pointerdown)="triggerTurbo('red')"
+      >
+        {{ aiEnabled ? 'BOT' : (redBoostReady ? 'TURBO ⚡' : 'CHARGE') }}
+      </button>
+    </div>
+
+    <!-- CENTER BOWL ARENA -->
+    <div #stageHost class="spinner-stage">
+      <canvas #spinnerCanvas class="spinner-canvas"></canvas>
+      <div class="round-pill" *ngIf="roundBanner">{{ roundBanner }}</div>
+    </div>
+
+    <!-- LOCAL BOTTOM DECK -->
+    <div
+      class="control-deck"
+      [ngClass]="localBottomSide === 'red' ? 'red-deck blue-deck' : 'blue-deck'"
+    >
+      <div
+        class="joy-pad"
+        [ngClass]="localBottomSide === 'red' ? 'red-joy' : 'blue-joy'"
+        (pointerdown)="onStickDown(localBottomSide, $event)"
+        (pointermove)="onStickMove(localBottomSide, $event)"
+        (pointerup)="onStickUp(localBottomSide, $event)"
+        (pointercancel)="onStickUp(localBottomSide, $event)"
+      >
+        <div
+          class="joy-knob"
+          [ngClass]="localBottomSide === 'red' ? 'red-knob' : 'blue-knob'"
+          [style.transform]="'translate(' + (localBottomSide === 'red' ? redStick.knobX : blueStick.knobX) + 'px,' + (localBottomSide === 'red' ? redStick.knobY : blueStick.knobY) + 'px)'"
+        ></div>
+      </div>
+
+      <button
+        type="button"
+        class="turbo-btn"
+        [ngClass]="localBottomSide === 'red' ? 'red-turbo' : 'blue-turbo'"
+        [class.ready]="localBottomSide === 'red' ? redBoostReady : blueBoostReady"
+        [disabled]="!(localBottomSide === 'red' ? redBoostReady : blueBoostReady)"
+        (pointerdown)="triggerTurbo(localBottomSide)"
+      >
+        {{ (localBottomSide === 'red' ? redBoostReady : blueBoostReady) ? 'TURBO ⚡' : 'CHARGE' }}
+      </button>
+    </div>
+  </div>
+</app-two-player-shell>

@@ -27,6 +27,10 @@ const routes: Routes = [
     loadComponent: () => import('./ar-view/ar-view.component').then((m) => m.ArViewComponent)
   },
   {
+    path: 'games',
+    loadChildren: () => import('./games/games.module').then((m) => m.GamesModule)
+  },
+  {
     path: 'captain',
     loadChildren: () => import('./captain-page/captain-page.module').then((m) => m.CaptainPageModule)
   },
